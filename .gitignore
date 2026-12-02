@@ -3,3 +3,5 @@ dist
 dev-dist
 prova-saida
 *.log
+*.pdf
+public/pdfjs

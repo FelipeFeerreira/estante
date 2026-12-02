@@ -11,7 +11,7 @@ await new Promise((ok, no) => {
   g.on('exit', (c) => (c === 0 ? ok() : no(new Error('gerar pdf'))));
 });
 
-const servidor = spawn('npx', ['vite', 'preview', '--host', '127.0.0.1', '--port', '4173', '--strictPort'], { stdio: 'ignore' });
+const servidor = spawn('npx', ['vite', 'preview', '--host', '127.0.0.1', '--port', '4173', '--strictPort'], { stdio: 'ignore', detached: true });
 const URL = 'http://127.0.0.1:4173/';
 for (let i = 0; i < 50; i++) {
   try { if ((await fetch(URL)).ok) break; } catch { /* espera */ }
@@ -153,14 +153,14 @@ ok('paisagem sem rolagem horizontal', h2.doc && h2.rol, JSON.stringify(h2) + ` ย
 // 6. biblioteca com progresso
 await pag.setViewportSize({ width: 390, height: 844 });
 await pag.goto(URL + '#/');
-await pag.waitForSelector('.livro');
+await pag.waitForSelector('.catalogo .cartao:not(.adicionar)');
 await pag.screenshot({ path: `${SAIDA}/6-biblioteca-390.png` });
 const h3 = await semRolagemH();
 ok('biblioteca sem rolagem horizontal', h3.doc, JSON.stringify(h3));
 ok('sem erros no console', erros.length === 0, erros.length ? erros.slice(0, 3).join(' | ') : 'nenhum');
 
 await nav.close();
-servidor.kill();
+try { process.kill(-servidor.pid); } catch { /* jรก encerrou */ }
 const falhas = Object.values(resultado.checagens).filter((c) => !c.passou).length;
 writeFileSync(`${SAIDA}/prova.json`, JSON.stringify(resultado, null, 2));
 console.log(falhas === 0 ? '\nPROVA COMPLETA: todas as checagens passaram.' : `\n${falhas} checagem(ns) falharam.`);

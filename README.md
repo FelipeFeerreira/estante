@@ -20,13 +20,23 @@ Prova ponta a ponta (precisa do Chromium do Playwright: `npx playwright install 
 npm run build && npm run prova
 ```
 
+Prova com o seu PDF real (não vai para o repositório; `*.pdf` está no `.gitignore`):
+
+```bash
+npm run build && node scripts/prova-pdf-real.mjs /caminho/livro.pdf 100
+```
+
+Confere que as páginas 1 e N renderizam com tinta (PDF escaneado em branco = falha) e que a capa aparece na estante.
+
+Recursos do PDF.js (wasm do JBIG2, CMaps, fontes, perfis ICC) são copiados de `node_modules` para `public/pdfjs` por `scripts/copiar-pdfjs.mjs`, que roda sozinho antes de `dev` e `build`. Sem eles, PDF escaneado abre em branco.
+
 Gera um PDF sintético de 320 páginas, importa, rola até a p. 150, recarrega, confere a posição, cria 5 notas (3 com trecho selecionado), exporta o `.md`, confere 390 px e paisagem sem rolagem horizontal. Saída em `prova-saida/` (cópias em `docs/prova/`).
 
 Para usar no celular: `npm run build`, sirva `dist/` por HTTPS (o service worker e a instalação exigem HTTPS) e use “Adicionar à tela inicial”. Não há deploy configurado.
 
 ## O que faz
 
-- **Biblioteca**: adicionar PDF; título e autor vêm dos metadados do arquivo; progresso por livro.
+- **Estante**: grade de capas (capa = página 1 gerada na importação), cartão “Adicionar PDF” na grade, progresso sobre a capa. Título e autor vêm dos metadados; sem metadados, do nome do arquivo.
 - **Leitor**: páginas renderizadas sob demanda (PDF.js), só as próximas da tela ficam na memória. Largura da página = largura da tela (até 900 px), então serve em retrato e paisagem. Barras somem ao rolar; toque na página as traz de volta. Modo noite.
 - **Posição**: página + fração da página, salva ao parar de rolar e ao sair; volta no mesmo pixel ao reabrir ou ao girar o aparelho.
 - **Capítulos**: lidos do índice do PDF (2 níveis). Sem índice, você marca na página atual.

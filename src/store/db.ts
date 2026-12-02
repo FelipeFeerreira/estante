@@ -6,18 +6,25 @@ interface EstanteDB extends DBSchema {
   arquivos: { key: string; value: ArrayBuffer };
   posicoes: { key: string; value: Posicao };
   notas: { key: string; value: Nota; indexes: { porLivro: string } };
+  capas: { key: string; value: string };
 }
 
 export type Banco = IDBPDatabase<EstanteDB>;
 
 export function abrirBanco(nome = 'estante'): Promise<Banco> {
-  return openDB<EstanteDB>(nome, 1, {
-    upgrade(db) {
-      db.createObjectStore('livros', { keyPath: 'id' });
-      db.createObjectStore('arquivos');
-      db.createObjectStore('posicoes', { keyPath: 'livroId' });
-      const notas = db.createObjectStore('notas', { keyPath: 'id' });
-      notas.createIndex('porLivro', 'livroId');
+  return openDB<EstanteDB>(nome, 2, {
+    upgrade(db, versaoAntiga) {
+      // Só cria o que ainda não existe: com o banco já em v1, recriar 'livros' derruba a
+      // transação (ConstraintError) e o app não abre — foi o que aconteceu em 02/12.
+      if (versaoAntiga < 1) {
+        db.createObjectStore('livros', { keyPath: 'id' });
+        db.createObjectStore('arquivos');
+        db.createObjectStore('posicoes', { keyPath: 'livroId' });
+        const notas = db.createObjectStore('notas', { keyPath: 'id' });
+        notas.createIndex('porLivro', 'livroId');
+      }
+      // v2: capa do livro (data URL JPEG), gerada na importação a partir da página 1.
+      if (versaoAntiga < 2) db.createObjectStore('capas');
     },
   });
 }
@@ -65,6 +72,25 @@ export class Repositorio {
 
   async removerNota(id: string): Promise<void> {
     await this.db.delete('notas', id);
+  }
+
+  async salvarCapa(livroId: string, dataUrl: string): Promise<void> {
+    await this.db.put('capas', dataUrl, livroId);
+  }
+
+  async capa(livroId: string): Promise<string | undefined> {
+    return this.db.get('capas', livroId);
+  }
+
+  async capas(): Promise<Map<string, string>> {
+    const chaves = await this.db.getAllKeys('capas');
+    const valores = await this.db.getAll('capas');
+    const mapa = new Map<string, string>();
+    chaves.forEach((chave, i) => {
+      const valor = String(valores[i] ?? '');
+      if (valor) mapa.set(String(chave), valor);
+    });
+    return mapa;
   }
 
   async notas(livroId: string): Promise<Nota[]> {

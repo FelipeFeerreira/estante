@@ -1,23 +1,24 @@
 import { novoId } from '../core/notas';
 import { percentualLido } from '../core/posicao';
 import type { Livro } from '../core/tipos';
-import { abrirDocumento, capitulosDoPdf, fecharDocumento, metadadosDoPdf } from '../pdf';
+import { abrirDocumento, capaDoPdf, capitulosDoPdf, fecharDocumento, metadadosDoPdf } from '../pdf';
 import type { Repositorio } from '../store/db';
 import { avisar, el } from './util';
 
+/** Estante no formato de catálogo de streaming: capa grande, progresso por cima,
+    toque abre o leitor. Sem capa, o cartão vira um bloco com as iniciais do título. */
 export async function telaBiblioteca(raiz: HTMLElement, repo: Repositorio): Promise<void> {
   raiz.replaceChildren();
-  const [livros, posicoes] = await Promise.all([repo.livros(), repo.posicoes()]);
+  const [livros, posicoes, capas] = await Promise.all([repo.livros(), repo.posicoes(), repo.capas()]);
   const posDe = new Map(posicoes.map((p) => [p.livroId, p]));
 
   const entrada = el('input', { type: 'file', accept: 'application/pdf,.pdf', class: 'oculto', id: 'arquivo' });
   const estado = el('p', { class: 'estado', role: 'status' });
-  const botao = el('label', { class: 'botao grande', for: 'arquivo' }, 'Adicionar PDF');
 
   entrada.addEventListener('change', async () => {
     const arquivo = entrada.files?.[0];
     if (!arquivo) return;
-    estado.textContent = 'Lendo o PDF…';
+    estado.textContent = `Lendo ${arquivo.name}…`;
     try {
       const buf = await arquivo.arrayBuffer();
       const doc = await abrirDocumento(buf);
@@ -31,8 +32,10 @@ export async function telaBiblioteca(raiz: HTMLElement, repo: Repositorio): Prom
         capitulos,
         adicionadoEm: new Date().toISOString(),
       };
+      const capa = await capaDoPdf(doc);
       await fecharDocumento(doc);
       await repo.adicionarLivro(livro, buf);
+      if (capa) await repo.salvarCapa(livro.id, capa);
       location.hash = `#/livro/${livro.id}`;
     } catch (e) {
       estado.textContent = '';
@@ -42,22 +45,49 @@ export async function telaBiblioteca(raiz: HTMLElement, repo: Repositorio): Prom
     entrada.value = '';
   });
 
-  const lista = el('ul', { class: 'livros' });
+  const grade = el('ul', { class: 'catalogo' });
+
+  // Primeiro cartão: adicionar. Fica na grade, como um "continuar de onde parei".
+  grade.append(
+    el(
+      'li',
+      { class: 'cartao-catalogo' },
+      el(
+        'label',
+        { class: 'cartao adicionar', for: 'arquivo' },
+        el('span', { class: 'mais' }, '+'),
+        el('span', { class: 'adicionar-txt' }, 'Adicionar PDF'),
+      ),
+    ),
+  );
+
   for (const l of livros) {
     const pos = posDe.get(l.id);
     const pct = pos ? percentualLido(pos, l.paginas) : 0;
-    const linha = pos ? `p. ${pos.pagina} de ${l.paginas} · ${pct}%` : `${l.paginas} páginas · não começou`;
-    lista.append(
+    const capa = capas.get(l.id);
+    const detalhe = pos ? `p. ${pos.pagina} de ${l.paginas} · ${pct}%` : `${l.paginas} páginas`;
+    const cartao = capa
+      ? el('img', { class: 'capa', src: capa, alt: `Capa de ${l.titulo}`, loading: 'lazy' })
+      : el(
+          'div',
+          { class: 'capa sem-capa' },
+          el('span', {}, l.titulo.slice(0, 1).toUpperCase()),
+        );
+
+    grade.append(
       el(
         'li',
-        {},
+        { class: 'cartao-catalogo' },
         el(
           'a',
-          { class: 'livro', href: `#/livro/${l.id}` },
-          el('strong', {}, l.titulo),
-          el('span', { class: 'autor' }, l.autor || 'Autor desconhecido'),
-          el('span', { class: 'prog' }, linha),
-          el('span', { class: 'barra-prog' }, el('i', { style: `width:${pct}%` })),
+          { class: 'cartao', href: `#/livro/${l.id}` },
+          el(
+            'div',
+            { class: 'moldura' },
+            cartao,
+            ...(pct > 0 ? [el('div', { class: 'progresso-cartao' }, el('i', { style: `width:${pct}%` }))] : []),
+          ),
+          el('div', { class: 'legenda' }, el('strong', {}, l.titulo), el('span', {}, detalhe)),
         ),
       ),
     );
@@ -67,13 +97,14 @@ export async function telaBiblioteca(raiz: HTMLElement, repo: Repositorio): Prom
     el(
       'main',
       { class: 'biblioteca' },
-      el('h1', {}, 'Estante'),
-      livros.length === 0
-        ? el('p', { class: 'vazio' }, 'Nada aqui ainda. Adicione um PDF seu: ele fica só neste aparelho.')
-        : lista,
-      botao,
+      el('header', { class: 'topo' }, el('h1', {}, 'Estante'), el('span', { class: 'contagem' }, `${livros.length} livro${livros.length === 1 ? '' : 's'}`)),
+      ...(livros.length === 0
+        ? [el('p', { class: 'vazio' }, 'Sua estante está vazia. Adicione um PDF seu: ele fica só neste aparelho.')]
+        : []),
+      grade,
       entrada,
       estado,
+      el('p', { class: 'rodape-nota' }, 'Os PDFs ficam no seu aparelho. Nada é enviado para servidor.'),
     ),
   );
 }
