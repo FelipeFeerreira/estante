@@ -11,7 +11,7 @@ await new Promise((ok, no) => {
   g.on('exit', (c) => (c === 0 ? ok() : no(new Error('gerar pdf'))));
 });
 
-const servidor = spawn('npx', ['vite', 'preview', '--host', '127.0.0.1', '--port', '4173', '--strictPort'], { stdio: 'ignore', detached: true });
+const servidor = spawn('npx', ['vite', 'preview', '--host', '127.0.0.1', '--port', '4173', '--strictPort', '--bypass-lock'], { stdio: 'ignore', detached: true });
 const URL = 'http://127.0.0.1:4173/';
 for (let i = 0; i < 50; i++) {
   try { if ((await fetch(URL)).ok) break; } catch { /* espera */ }

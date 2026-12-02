@@ -1,6 +1,7 @@
 import 'pdfjs-dist/web/pdf_viewer.css';
-import { adicionarCapitulo, capituloDaPagina, removerCapitulo } from '../core/capitulos';
+import { adicionarCapitulo, capituloDaPagina, editarCapitulo, faixaDoCapitulo, removerCapitulo, validarCapitulo } from '../core/capitulos';
 import { exportarMarkdown, nomeDeArquivo } from '../core/exportar';
+import { agruparCaixasPorLinha, CORES, criarMarca, marcaNoPonto, retanguloDeArrasto, retanguloDeCaixa } from '../core/marcas';
 import { criarNota, editarNota, ordenarNotas } from '../core/notas';
 import {
   criarPosicao,
@@ -8,7 +9,7 @@ import {
   posicaoParaRolagem,
   rolagemParaPosicao,
 } from '../core/posicao';
-import type { Capitulo, Livro, Nota } from '../core/tipos';
+import type { Capitulo, CorMarca, Livro, Marca, Nota } from '../core/tipos';
 import { abrirDocumento, fecharDocumento, pdfjs, type Documento } from '../pdf';
 import type { Repositorio } from '../store/db';
 import { avisar, baixar, dataBonita, el } from './util';
@@ -51,20 +52,37 @@ export async function telaLeitor(raiz: HTMLElement, repo: Repositorio, id: strin
   let largura = 0;
 
   const rotulo = el('span', { class: 'rotulo' }, '');
-  const topo = el('header', { class: 'barra topo' }, el('a', { href: '#/', class: 'voltar', 'aria-label': 'Voltar à estante' }, '←'), el('strong', { class: 'titulo' }, livro.titulo), rotulo);
+  const capAtualEl = el('small', { class: 'capatual' }, '');
+  const topo = el('header', { class: 'barra topo' }, el('a', { href: '#/', class: 'voltar', 'aria-label': 'Voltar à estante' }, '←'), el('div', { class: 'tit' }, el('strong', { class: 'titulo' }, livro.titulo), capAtualEl), rotulo);
+  const chipCap = el('div', { class: 'chip-cap', 'aria-live': 'polite' }, '');
   const botCap = el('button', { type: 'button' }, 'Capítulos');
   const botNota = el('button', { type: 'button', class: 'principal' }, 'Nota');
+  const botMarcar = el('button', { type: 'button' }, 'Marcar');
   const botNotas = el('button', { type: 'button' }, 'Notas');
   const botNoite = el('button', { type: 'button' }, 'Noite');
-  const base = el('nav', { class: 'barra base' }, botCap, botNota, botNotas, botNoite);
+  const base = el('nav', { class: 'barra base' }, botCap, botNota, botMarcar, botNotas, botNoite);
+  const botPronto = el('button', { type: 'button', class: 'botao pronto' }, 'Pronto');
+  const botAnt = el('button', { type: 'button', class: 'nav-pag', 'aria-label': 'Página anterior' }, '‹');
+  const botProx = el('button', { type: 'button', class: 'nav-pag', 'aria-label': 'Próxima página' }, '›');
+  const cores = el('nav', { class: 'barra cores', 'aria-label': 'Cor da marcação' });
+  const botoesCor = CORES.map((c) => {
+    const b = el('button', { type: 'button', class: 'cor', 'aria-label': c.nome, 'aria-pressed': 'false', style: `--cor:${c.hex}` });
+    b.dataset.cor = c.id;
+    return b;
+  });
+  cores.append(
+    el('p', { class: 'dica' }, 'Arraste sobre a página para marcar · toque numa marca para remover'),
+    el('div', { class: 'linha' }, ...botoesCor),
+    el('div', { class: 'linha' }, botAnt, botPronto, botProx),
+  );
   const paginasEl = el('div', { class: 'paginas' });
   const rolagem = el('div', { class: 'rolagem', id: 'rolagem' }, paginasEl);
-  const leitor = el('div', { class: 'leitor barras' }, topo, rolagem, base);
+  const leitor = el('div', { class: 'leitor barras' }, topo, chipCap, rolagem, base, cores);
   raiz.append(leitor);
 
   const divs: HTMLElement[] = [];
   for (let i = 0; i < total; i++) {
-    const d = el('div', { class: 'pagina', 'data-p': String(i + 1) });
+    const d = el('div', { class: 'pagina', 'data-p': String(i + 1) }, el('div', { class: 'marcas' }));
     divs.push(d);
     paginasEl.append(d);
   }
@@ -137,7 +155,8 @@ export async function telaLeitor(raiz: HTMLElement, repo: Repositorio, id: strin
       camadaTexto.style.setProperty('--scale-factor', String(vp.scale));
       camadaTexto.style.setProperty('--total-scale-factor', String(vp.scale));
       camadaTexto.style.setProperty('--user-unit', '1');
-      div.replaceChildren(canvas, camadaTexto);
+      div.querySelectorAll(':scope > canvas, :scope > .textLayer').forEach((n) => n.remove());
+      div.prepend(canvas, camadaTexto);
       const camada = new pdfjs.TextLayer({ textContentSource: pagina.streamTextContent(), container: camadaTexto, viewport: vp });
       await camada.render();
       pagina.cleanup();
@@ -152,7 +171,7 @@ export async function telaLeitor(raiz: HTMLElement, repo: Repositorio, id: strin
     const r = renderizadas.get(i);
     if (!r) return;
     r.cancelar();
-    r.div.replaceChildren();
+    r.div.querySelectorAll(':scope > canvas, :scope > .textLayer').forEach((n) => n.remove());
     renderizadas.delete(i);
   }
 
@@ -184,6 +203,10 @@ export async function telaLeitor(raiz: HTMLElement, repo: Repositorio, id: strin
   function atualizarRotulo(): void {
     const p = posAtual();
     rotulo.textContent = `p. ${p.pagina}/${total} · ${percentualLido(p, total)}%`;
+    const cap = capituloDaPagina(livro.capitulos, p.pagina, total);
+    capAtualEl.textContent = cap ? cap.titulo : '';
+    chipCap.textContent = cap ? cap.titulo : '';
+    chipCap.hidden = !cap;
   }
   rolagem.addEventListener(
     'scroll',
@@ -202,9 +225,11 @@ export async function telaLeitor(raiz: HTMLElement, repo: Repositorio, id: strin
   document.addEventListener('visibilitychange', aoSair);
   window.addEventListener('pagehide', salvar);
 
+  let modoMarcar = false;
+
   /* ---------- toque alterna as barras ---------- */
   rolagem.addEventListener('click', () => {
-    if (window.getSelection()?.toString().trim()) return;
+    if (modoMarcar || window.getSelection()?.toString().trim()) return;
     leitor.classList.toggle('barras');
   });
 
@@ -221,7 +246,7 @@ export async function telaLeitor(raiz: HTMLElement, repo: Repositorio, id: strin
   });
 
   /* ---------- trecho selecionado ---------- */
-  let selecao: { texto: string; pagina: number } | null = null;
+  let selecao: { texto: string; pagina: number; range: Range } | null = null;
   let timerLimpar: ReturnType<typeof setTimeout> | undefined;
   const aoSelecionar = () => {
     const s = window.getSelection();
@@ -231,6 +256,7 @@ export async function telaLeitor(raiz: HTMLElement, repo: Repositorio, id: strin
       timerLimpar = setTimeout(() => {
         selecao = null;
         botNota.textContent = 'Nota';
+        botMarcar.textContent = 'Marcar';
       }, 3000);
       return;
     }
@@ -239,16 +265,18 @@ export async function telaLeitor(raiz: HTMLElement, repo: Repositorio, id: strin
     const pagina = origem?.closest<HTMLElement>('.pagina');
     if (pagina && paginasEl.contains(pagina)) {
       clearTimeout(timerLimpar);
-      selecao = { texto: texto.slice(0, 600), pagina: Number(pagina.dataset.p) };
+      selecao = { texto: texto.slice(0, 600), pagina: Number(pagina.dataset.p), range: s.getRangeAt(0).cloneRange() };
       botNota.textContent = 'Anotar trecho';
+      botMarcar.textContent = 'Marcar trecho';
     }
   };
   document.addEventListener('selectionchange', aoSelecionar);
-  for (const b of [botCap, botNota, botNotas, botNoite]) b.addEventListener('mousedown', (e) => e.preventDefault());
+  for (const b of [botCap, botNota, botMarcar, botNotas, botNoite]) b.addEventListener('mousedown', (e) => e.preventDefault());
 
   /* ---------- notas ---------- */
   let notas: Nota[] = await repo.notas(id);
-  const capAtual = () => capituloDaPagina(livro.capitulos, posAtual().pagina);
+  let marcas: Marca[] = await repo.marcas(id);
+  const capAtual = () => capituloDaPagina(livro.capitulos, posAtual().pagina, total);
 
   function irParaPagina(pagina: number): void {
     irPara({ pagina, deslocamento: 0 });
@@ -258,7 +286,7 @@ export async function telaLeitor(raiz: HTMLElement, repo: Repositorio, id: strin
   function abrirNota(existente?: Nota): void {
     const pagina = existente?.pagina ?? selecao?.pagina ?? posAtual().pagina;
     let trecho = existente ? existente.trecho : (selecao?.texto ?? null);
-    const cap = capituloDaPagina(livro.capitulos, pagina);
+    const cap = capituloDaPagina(livro.capitulos, pagina, total);
     const texto = el('textarea', { rows: '5', placeholder: 'Escreva sua nota…', 'aria-label': 'Texto da nota' });
     texto.value = existente?.texto ?? '';
     const cabeca = el('h2', {}, `${existente ? 'Editar nota' : 'Nova nota'} · p. ${pagina}${cap ? ' · ' + cap.titulo : ''}`);
@@ -285,6 +313,7 @@ export async function telaLeitor(raiz: HTMLElement, repo: Repositorio, id: strin
         notas = [...notas.filter((n) => n.id !== nota.id), nota];
         selecao = null;
         botNota.textContent = 'Nota';
+        botMarcar.textContent = 'Marcar';
         window.getSelection()?.removeAllRanges();
         d.close();
         avisar('Nota guardada.');
@@ -297,7 +326,7 @@ export async function telaLeitor(raiz: HTMLElement, repo: Repositorio, id: strin
   botNota.addEventListener('click', () => abrirNota());
 
   function exportar(capitulo?: Capitulo): void {
-    const md = exportarMarkdown(livro, notas, capitulo ? { capitulo } : {});
+    const md = exportarMarkdown(livro, notas, { marcas, ...(capitulo ? { capitulo } : {}) });
     baixar(nomeDeArquivo(livro.titulo, capitulo ? capitulo.titulo : ''), md);
   }
 
@@ -307,7 +336,7 @@ export async function telaLeitor(raiz: HTMLElement, repo: Repositorio, id: strin
     if (ordenadas.length === 0) corpo.append(el('p', { class: 'vazio' }, 'Nenhuma nota ainda. Toque em “Nota” enquanto lê.'));
     let ultimoCap: string | null = null;
     for (const n of ordenadas) {
-      const cap = capituloDaPagina(livro.capitulos, n.pagina);
+      const cap = capituloDaPagina(livro.capitulos, n.pagina, total);
       const nome = cap ? cap.titulo : 'Sem capítulo';
       if (nome !== ultimoCap) {
         corpo.append(el('h3', {}, nome));
@@ -341,45 +370,203 @@ export async function telaLeitor(raiz: HTMLElement, repo: Repositorio, id: strin
     const expCap = el('button', { type: 'button', class: 'botao sec' }, cap ? `Exportar “${cap.titulo}”` : 'Exportar capítulo');
     expCap.disabled = !cap;
     const fechar = el('button', { type: 'button', class: 'link' }, 'fechar');
-    const d = dialogo(el('h2', {}, `Notas (${notas.length})`), corpo, el('div', { class: 'acoes' }, expCap, expLivro), fechar);
+    const d = dialogo(el('h2', {}, `Notas (${notas.length}) · Marcações (${marcas.length})`), corpo, el('div', { class: 'acoes' }, expCap, expLivro), fechar);
     expLivro.addEventListener('click', () => exportar());
     expCap.addEventListener('click', () => cap && exportar(cap));
     fechar.addEventListener('click', () => d.close());
   }
   botNotas.addEventListener('click', abrirNotas);
 
+  /* ---------- marcações coloridas ---------- */
+  let corAtual: CorMarca = (CORES.find((c) => c.id === localStorage.getItem('estante-cor'))?.id ?? 'amarelo') as CorMarca;
+  const hexDa = (c: CorMarca) => CORES.find((x) => x.id === c)?.hex ?? '#ffd93b';
+
+  function pintarMarcas(pagina: number): void {
+    const camada = divs[pagina - 1]?.querySelector<HTMLElement>(':scope > .marcas');
+    if (!camada) return;
+    camada.replaceChildren(
+      ...marcas
+        .filter((m) => m.pagina === pagina)
+        .map((m) => {
+          const e = el('div', { class: 'marca', 'data-id': m.id, 'data-cor': m.cor });
+          e.style.cssText = `left:${m.x}%;top:${m.y}%;width:${m.w}%;height:${m.h}%;--cor:${hexDa(m.cor)}`;
+          return e;
+        }),
+    );
+  }
+  for (const pg of new Set(marcas.map((m) => m.pagina))) pintarMarcas(pg);
+
+  function escolherCor(c: CorMarca): void {
+    corAtual = c;
+    localStorage.setItem('estante-cor', c);
+    for (const b of botoesCor) b.setAttribute('aria-pressed', String(b.dataset.cor === c));
+  }
+  escolherCor(corAtual);
+  for (const b of botoesCor) b.addEventListener('click', () => escolherCor(b.dataset.cor as CorMarca));
+
+  function definirModoMarcar(ligado: boolean): void {
+    modoMarcar = ligado;
+    leitor.classList.toggle('marcando', ligado);
+    if (ligado) leitor.classList.remove('barras');
+  }
+  async function guardarMarca(pagina: number, retangulo: { x: number; y: number; w: number; h: number }, trecho: string | null): Promise<void> {
+    const m = criarMarca({ livroId: id, pagina, cor: corAtual, retangulo, trecho }, total);
+    await repo.salvarMarca(m);
+    marcas = [...marcas, m];
+    pintarMarcas(pagina);
+  }
+
+  /** Marcar a seleção de texto (PDF com camada de texto): uma marca por linha. */
+  async function marcarSelecao(): Promise<void> {
+    const sel = selecao;
+    if (!sel) return;
+    const caixas = agruparCaixasPorLinha([...sel.range.getClientRects()].map((r) => ({ left: r.left, top: r.top, width: r.width, height: r.height })));
+    let feitas = 0;
+    for (const caixa of caixas) {
+      const centro = { x: caixa.left + caixa.width / 2, y: caixa.top + caixa.height / 2 };
+      const alvo = [...visiveis].map((i) => divs[i]!).find((d) => {
+        const r = d.getBoundingClientRect();
+        return centro.x >= r.left && centro.x <= r.right && centro.y >= r.top && centro.y <= r.bottom;
+      });
+      if (!alvo) continue;
+      const retangulo = retanguloDeCaixa(caixa, alvo.getBoundingClientRect());
+      if (!retangulo) continue;
+      await guardarMarca(Number(alvo.dataset.p), retangulo, feitas === 0 ? sel.texto : null);
+      feitas++;
+    }
+    window.getSelection()?.removeAllRanges();
+    selecao = null;
+    botNota.textContent = 'Nota';
+    botMarcar.textContent = 'Marcar';
+    avisar(feitas ? `Trecho marcado de ${CORES.find((c) => c.id === corAtual)?.nome.toLowerCase()}.` : 'Não consegui marcar essa seleção. Use o modo de arrastar.');
+  }
+
+  botMarcar.addEventListener('click', () => {
+    if (selecao) void marcarSelecao();
+    else definirModoMarcar(true);
+  });
+  botPronto.addEventListener('click', () => definirModoMarcar(false));
+  botAnt.addEventListener('click', () => irParaPagina(Math.max(1, posAtual().pagina - (posAtual().deslocamento > 0.05 ? 0 : 1))));
+  botProx.addEventListener('click', () => irParaPagina(Math.min(total, posAtual().pagina + 1)));
+
+  // Arrastar um retângulo sobre a página (funciona em PDF escaneado, sem texto).
+  let arrasto: { pagEl: HTMLElement; ini: { x: number; y: number }; previa: HTMLElement; ponteiro: number } | null = null;
+  const ponto = (e: PointerEvent, pagEl: HTMLElement) => {
+    const r = pagEl.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top, w: r.width, h: r.height };
+  };
+  paginasEl.addEventListener('pointerdown', (e) => {
+    if (!modoMarcar || arrasto || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    const pagEl = (e.target as Element).closest<HTMLElement>('.pagina');
+    if (!pagEl) return;
+    e.preventDefault();
+    const p = ponto(e, pagEl);
+    const previa = el('div', { class: 'marca previa' });
+    previa.style.setProperty('--cor', hexDa(corAtual));
+    pagEl.append(previa);
+    pagEl.setPointerCapture(e.pointerId);
+    arrasto = { pagEl, ini: { x: p.x, y: p.y }, previa, ponteiro: e.pointerId };
+  });
+  paginasEl.addEventListener('pointermove', (e) => {
+    if (!arrasto || e.pointerId !== arrasto.ponteiro) return;
+    const p = ponto(e, arrasto.pagEl);
+    const x1 = Math.max(0, Math.min(arrasto.ini.x, p.x));
+    const x2 = Math.min(p.w, Math.max(arrasto.ini.x, p.x));
+    const y1 = Math.max(0, Math.min(arrasto.ini.y, p.y));
+    const y2 = Math.min(p.h, Math.max(arrasto.ini.y, p.y));
+    arrasto.previa.style.cssText = `left:${x1}px;top:${y1}px;width:${x2 - x1}px;height:${y2 - y1}px;--cor:${hexDa(corAtual)}`;
+  });
+  const terminar = async (e: PointerEvent, cancelado: boolean) => {
+    if (!arrasto || e.pointerId !== arrasto.ponteiro) return;
+    const { pagEl, ini, previa } = arrasto;
+    arrasto = null;
+    previa.remove();
+    if (cancelado) return;
+    const p = ponto(e, pagEl);
+    const pagina = Number(pagEl.dataset.p);
+    const retangulo = retanguloDeArrasto(ini, { x: p.x, y: p.y }, p.w, p.h);
+    if (retangulo) {
+      await guardarMarca(pagina, retangulo, null);
+      return;
+    }
+    // Toque sem arrastar: remove a marca que estiver sob o dedo.
+    const alvo = marcaNoPonto(marcas, pagina, { x: (p.x / p.w) * 100, y: (p.y / p.h) * 100 });
+    if (alvo && confirm('Remover esta marcação?')) {
+      await repo.removerMarca(alvo.id);
+      marcas = marcas.filter((m) => m.id !== alvo.id);
+      pintarMarcas(pagina);
+    }
+  };
+  paginasEl.addEventListener('pointerup', (e) => void terminar(e, false));
+  paginasEl.addEventListener('pointercancel', (e) => void terminar(e, true));
+
   /* ---------- capítulos ---------- */
-  function abrirCapitulos(): void {
+  function abrirCapitulos(editando: Capitulo | null = null): void {
     const lista = el('ul', { class: 'capitulos' });
     for (const c of livro.capitulos) {
-      const ir = el('button', { type: 'button', class: 'cap' }, el('span', {}, c.titulo), el('small', {}, `p. ${c.pagina}`));
-      const x = el('button', { type: 'button', class: 'link perigo', 'aria-label': `Tirar marcador ${c.titulo}` }, '×');
-      lista.append(el('li', {}, ir, x));
+      const f = faixaDoCapitulo(livro.capitulos, c, total);
+      const ir = el('button', { type: 'button', class: 'cap' }, el('span', {}, c.titulo), el('small', {}, f.inicio === f.fim ? `p. ${f.inicio}` : `p. ${f.inicio}–${f.fim}`));
+      const ed = el('button', { type: 'button', class: 'link', 'aria-label': `Editar ${c.titulo}` }, 'editar');
+      const x = el('button', { type: 'button', class: 'link perigo', 'aria-label': `Remover ${c.titulo}` }, '×');
+      lista.append(el('li', {}, ir, ed, x));
       ir.addEventListener('click', () => {
         d.close();
         irParaPagina(c.pagina);
       });
+      ed.addEventListener('click', () => {
+        d.close();
+        abrirCapitulos(c);
+      });
       x.addEventListener('click', async () => {
+        if (!confirm(`Remover o capítulo “${c.titulo}”? Suas notas e marcações continuam guardadas.`)) return;
         livro.capitulos = removerCapitulo(livro.capitulos, c);
-        await repo.salvarLivro(livro!);
+        await repo.salvarLivro(livro);
         d.close();
         abrirCapitulos();
       });
     }
-    const nome = el('input', { type: 'text', placeholder: 'Nome do capítulo', 'aria-label': 'Nome do capítulo' });
-    const pagina = posAtual().pagina;
-    const marcar = el('button', { type: 'button', class: 'botao sec' }, `Marcar na p. ${pagina}`);
-    marcar.addEventListener('click', async () => {
-      if (!nome.value.trim()) return avisar('Dê um nome ao capítulo.');
-      livro.capitulos = adicionarCapitulo(livro.capitulos, { titulo: nome.value, pagina }, total);
-      await repo.salvarLivro(livro!);
+    const atual = posAtual().pagina;
+    const faixaEdit = editando ? faixaDoCapitulo(livro.capitulos, editando, total) : null;
+    const nome = el('input', { type: 'text', placeholder: 'Nome do capítulo (ex.: Canto I)', 'aria-label': 'Nome do capítulo' });
+    nome.value = editando?.titulo ?? '';
+    const de = el('input', { type: 'number', inputmode: 'numeric', min: '1', max: String(total), 'aria-label': 'Página inicial' });
+    const ate = el('input', { type: 'number', inputmode: 'numeric', min: '1', max: String(total), 'aria-label': 'Página final' });
+    de.value = String(faixaEdit?.inicio ?? atual);
+    ate.value = String(faixaEdit?.fim ?? atual);
+    const erro = el('p', { class: 'erro', role: 'alert' });
+    const salvarBt = el('button', { type: 'button', class: 'botao' }, editando ? 'Salvar alterações' : 'Adicionar capítulo');
+    const cancelarEd = el('button', { type: 'button', class: 'botao sec' }, 'Cancelar edição');
+    salvarBt.addEventListener('click', async () => {
+      const r = validarCapitulo({ titulo: nome.value, pagina: de.value, fim: ate.value }, total);
+      if (!r.ok) {
+        erro.textContent = r.erro;
+        return;
+      }
+      livro.capitulos = editando
+        ? editarCapitulo(livro.capitulos, editando, r.capitulo, total)
+        : adicionarCapitulo(livro.capitulos, r.capitulo, total);
+      await repo.salvarLivro(livro);
+      d.close();
+      atualizarRotulo();
+      abrirCapitulos();
+    });
+    cancelarEd.addEventListener('click', () => {
       d.close();
       abrirCapitulos();
     });
-    const vazio = livro.capitulos.length === 0 ? el('p', { class: 'vazio' }, 'Este PDF não tem índice. Marque os capítulos você mesmo:') : el('span');
-    const d = dialogo(el('h2', {}, 'Capítulos'), vazio, lista, el('div', { class: 'marcar' }, nome, marcar));
+    const vazio = livro.capitulos.length === 0 ? el('p', { class: 'vazio' }, 'Nenhum capítulo ainda. Escolha o nome e de qual página até qual página ele vai:') : el('span');
+    const form = el(
+      'div',
+      { class: 'marcar' },
+      el('h3', {}, editando ? `Editar “${editando.titulo}”` : 'Novo capítulo'),
+      nome,
+      el('div', { class: 'faixa' }, el('label', {}, 'de p. ', de), el('label', {}, 'até p. ', ate), el('small', {}, `(livro: 1–${total})`)),
+      erro,
+      el('div', { class: 'acoes' }, ...(editando ? [cancelarEd] : []), salvarBt),
+    );
+    const d = dialogo(el('h2', {}, 'Capítulos'), vazio, form, ...(livro.capitulos.length ? [el('h3', {}, 'Seus capítulos'), lista] : []));
   }
-  botCap.addEventListener('click', abrirCapitulos);
+  botCap.addEventListener('click', () => abrirCapitulos());
 
   /* ---------- redimensionar (girar o celular) ---------- */
   let larguraAnterior = 0;

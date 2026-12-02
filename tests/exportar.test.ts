@@ -80,3 +80,55 @@ describe('nomeDeArquivo', () => {
     expect(nomeDeArquivo('Livro', 'canto-1')).toBe('livro-canto-1.md');
   });
 });
+
+describe('exportarMarkdown com marcações e faixas', () => {
+  const agora = new Date('2026-12-02T12:00:00Z');
+  const lv: Livro = {
+    ...livro,
+    capitulos: [
+      { titulo: 'Canto I', pagina: 1, fim: 10 },
+      { titulo: 'Canto II', pagina: 12, fim: 20 },
+    ],
+  };
+  const marcas = [
+    { id: 'm1', livroId: 'l1', pagina: 5, cor: 'amarelo' as const, x: 10, y: 20, w: 30, h: 4, trecho: null, criadoEm: agora.toISOString() },
+    { id: 'm2', livroId: 'l1', pagina: 5, cor: 'azul' as const, x: 10, y: 40, w: 50, h: 4, trecho: 'um trecho', criadoEm: agora.toISOString() },
+    { id: 'm3', livroId: 'l1', pagina: 5, cor: 'rosa' as const, x: 10, y: 60, w: 20, h: 4, trecho: null, criadoEm: agora.toISOString() },
+    { id: 'mx', livroId: 'outro', pagina: 5, cor: 'verde' as const, x: 0, y: 0, w: 5, h: 5, trecho: null, criadoEm: agora.toISOString() },
+  ];
+  const md = exportarMarkdown(lv, [criarNota({ livroId: 'l1', pagina: 5, texto: 'uma nota' }, 300, agora, 'n')], { agora, marcas });
+
+  it('mostra a faixa de cada capítulo (também o que só tem faixa, sem nota)', () => {
+    expect(md).toContain('## Canto I\n\n_p. 1–10_');
+    expect(md).toContain('## Canto II\n\n_p. 12–20_');
+  });
+  it('lista as marcações do capítulo com cor, página e área; trecho quando houver', () => {
+    expect(md).toContain('**Marcações**');
+    expect(md).toContain('- **p. 5** · cor: amarelo · área x 10%, y 20%, 30×4%');
+    expect(md).toContain('- **p. 5** · cor: azul · área x 10%, y 40%, 50×4% — um trecho');
+    expect(md).toContain('- **p. 5** · cor: rosa · área x 10%, y 60%, 20×4%');
+    expect(md).not.toContain('verde');
+  });
+  it('nota e marcações ficam sob o mesmo capítulo, nesta ordem', () => {
+    const i = md.indexOf('uma nota');
+    const j = md.indexOf('**Marcações**');
+    const k = md.indexOf('## Canto II');
+    expect(i).toBeGreaterThan(-1);
+    expect(j).toBeGreaterThan(i);
+    expect(k).toBeGreaterThan(j);
+  });
+  it('só marcações (sem nota) já não vira "Sem notas ainda"', () => {
+    const so = exportarMarkdown(lv, [], { agora, marcas });
+    expect(so).not.toContain('_Sem notas ainda._');
+    expect(so).toContain('cor: amarelo');
+  });
+  it('exportar um capítulo põe capitulo e paginas no frontmatter e só as marcas dele', () => {
+    const um = exportarMarkdown(lv, [], { agora, marcas, capitulo: { titulo: 'Canto I', pagina: 1, fim: 10 } });
+    expect(um).toContain('capitulo: "Canto I"');
+    expect(um).toContain('paginas: "1-10"');
+    expect(um).toContain('cor: azul');
+    const outro = exportarMarkdown(lv, [], { agora, marcas, capitulo: { titulo: 'Canto II', pagina: 12, fim: 20 } });
+    expect(outro).not.toContain('cor: azul');
+    expect(outro).toContain('_p. 12–20_');
+  });
+});

@@ -28,6 +28,12 @@ npm run build && node scripts/prova-pdf-real.mjs /caminho/livro.pdf 100
 
 Confere que as páginas 1 e N renderizam com tinta (PDF escaneado em branco = falha) e que a capa aparece na estante.
 
+Marcações e faixas de capítulo (serve também com PDF escaneado):
+
+```bash
+npm run build && node scripts/prova-marcas.mjs /caminho/livro.pdf
+```
+
 Recursos do PDF.js (wasm do JBIG2, CMaps, fontes, perfis ICC) são copiados de `node_modules` para `public/pdfjs` por `scripts/copiar-pdfjs.mjs`, que roda sozinho antes de `dev` e `build`. Sem eles, PDF escaneado abre em branco.
 
 Gera um PDF sintético de 320 páginas, importa, rola até a p. 150, recarrega, confere a posição, cria 5 notas (3 com trecho selecionado), exporta o `.md`, confere 390 px e paisagem sem rolagem horizontal. Saída em `prova-saida/` (cópias em `docs/prova/`).
@@ -39,9 +45,10 @@ Para usar no celular: `npm run build`, sirva `dist/` por HTTPS (o service worker
 - **Estante**: grade de capas (capa = página 1 gerada na importação), cartão “Adicionar PDF” na grade, progresso sobre a capa. Título e autor vêm dos metadados; sem metadados, do nome do arquivo.
 - **Leitor**: páginas renderizadas sob demanda (PDF.js), só as próximas da tela ficam na memória. Largura da página = largura da tela (até 900 px), então serve em retrato e paisagem. Barras somem ao rolar; toque na página as traz de volta. Modo noite.
 - **Posição**: página + fração da página, salva ao parar de rolar e ao sair; volta no mesmo pixel ao reabrir ou ao girar o aparelho.
-- **Capítulos**: lidos do índice do PDF (2 níveis). Sem índice, você marca na página atual.
+- **Capítulos por faixa de páginas**: você escolhe nome, página inicial e final (validação: dentro do livro, fim não antes do começo), edita e remove depois. Capítulos do índice do PDF (2 níveis) continuam valendo e vão até o início do próximo. A tela de leitura mostra o capítulo da página atual (no topo e num selo discreto quando as barras somem).
+- **Marcação colorida** (amarelo, verde, azul, rosa, laranja): botão “Marcar” → arraste um retângulo sobre a página (funciona em PDF escaneado, sem texto); toque numa marca para remover. Com texto selecionado, “Marcar trecho” marca a seleção, uma marca por linha. O retângulo é guardado em % da página, então sobrevive a zoom e a girar o aparelho.
 - **Notas**: por página/capítulo e, se houver texto selecionado, por trecho (guarda o trecho citado). Cada nota tem data. Editar e apagar uma nota; o livro e a posição não são tocados.
-- **Exportar**: Markdown do livro inteiro ou de um capítulo.
+- **Exportar**: Markdown do livro inteiro ou de um capítulo, com a faixa de cada capítulo, as notas e as marcações (cor, página e área).
 
 ### Formato do `.md`
 
@@ -49,7 +56,7 @@ Para usar no celular: `npm run build`, sirva `dist/` por HTTPS (o service worker
 ---
 livro: "Título"
 autor: "Autor"
-capitulos: ["Canto I", "Canto II"]   # na exportação de um capítulo: capitulo: "Canto II"
+capitulos: ["Canto I", "Canto II"]   # na exportação de um capítulo: capitulo: "Canto II" e paginas: "12-20"
 data: 2026-12-02
 ---
 
@@ -57,18 +64,24 @@ data: 2026-12-02
 
 ## Canto I
 
+_p. 1–10_
+
 - **p. 3** · 2026-12-02 — texto da nota
   > trecho selecionado
+
+**Marcações**
+
+- **p. 5** · cor: amarelo · área x 12%, y 18%, 73×5%
 ```
 
-Exemplo real gerado pela prova: [`docs/prova/exemplo-exportado.md`](docs/prova/exemplo-exportado.md).
+Exemplos gerados pelas provas: [`docs/prova/exemplo-exportado.md`](docs/prova/exemplo-exportado.md) e, com marcações e faixas, [`docs/prova/marcas/exemplo-exportado.md`](docs/prova/marcas/exemplo-exportado.md).
 
 ## Estrutura
 
 | Pasta | O quê |
 |---|---|
-| `src/core` | Regras puras, sem DOM, testadas: posição, capítulos, notas, exportação |
-| `src/store` | IndexedDB (`livros`, `arquivos`, `posicoes`, `notas`) |
+| `src/core` | Regras puras, sem DOM, testadas: posição, capítulos e faixas, notas, marcações, exportação |
+| `src/store` | IndexedDB (`livros`, `arquivos`, `posicoes`, `notas`, `capas`, `marcas`; esquema v3, migra de v1 e v2 sem perder nada) |
 | `src/pdf.ts` | PDF.js: abrir, metadados, índice |
 | `src/ui` | Telas: biblioteca e leitor |
 | `scripts` | PDF de teste, ícones, prova ponta a ponta |

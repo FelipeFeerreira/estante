@@ -1,6 +1,7 @@
-import { capituloDaPagina } from './capitulos';
+import { capituloDaPagina, faixaDoCapitulo } from './capitulos';
+import { CORES, ordenarMarcas } from './marcas';
 import { ordenarNotas } from './notas';
-import type { Capitulo, Livro, Nota } from './tipos';
+import type { Capitulo, Livro, Marca, Nota } from './tipos';
 
 const SEM_CAPITULO = 'Sem capítulo';
 
@@ -42,7 +43,18 @@ function blocoDeNota(nota: Nota): string {
   return partes.join('\n');
 }
 
+function blocoDeMarca(m: Marca): string {
+  const nome = CORES.find((c) => c.id === m.cor)?.id ?? m.cor;
+  const area = `x ${m.x}%, y ${m.y}%, ${m.w}×${m.h}%`;
+  const base = `- **p. ${m.pagina}** · cor: ${nome} · área ${area}`;
+  return m.trecho ? itemDeLista(`${base} — `, m.trecho.replace(/\n/g, ' ')) : base;
+}
+
+const faixaTexto = (ini: number, fim: number) => (ini === fim ? `p. ${ini}` : `p. ${ini}–${fim}`);
+
 export interface OpcoesExportacao {
+  /** Marcações coloridas do livro (cor + página + área). */
+  marcas?: readonly Marca[];
   /** Quando informado, exporta só as notas desse capítulo e o grava no frontmatter. */
   capitulo?: Capitulo;
   /** Data da exportação (injetável para teste). */
@@ -56,38 +68,60 @@ export interface OpcoesExportacao {
 export function exportarMarkdown(livro: Livro, notas: readonly Nota[], opcoes: OpcoesExportacao = {}): string {
   const agora = opcoes.agora ?? new Date();
   const capitulos = livro.capitulos;
-  const daqui = ordenarNotas(notas.filter((n) => n.livroId === livro.id));
+  const total = livro.paginas;
+  const alvo = opcoes.capitulo;
+  const deste = (pagina: number) => {
+    const cap = capituloDaPagina(capitulos, pagina, total);
+    if (alvo && (cap?.titulo !== alvo.titulo || cap?.pagina !== alvo.pagina)) return { incluir: false, cap };
+    return { incluir: true, cap };
+  };
 
-  const grupos = new Map<string, Nota[]>();
-  for (const n of daqui) {
-    const cap = capituloDaPagina(capitulos, n.pagina);
-    if (opcoes.capitulo && cap?.titulo !== opcoes.capitulo.titulo) continue;
-    if (opcoes.capitulo && cap?.pagina !== opcoes.capitulo.pagina) continue;
+  const notasPor = new Map<string, Nota[]>();
+  for (const n of ordenarNotas(notas.filter((x) => x.livroId === livro.id))) {
+    const { incluir, cap } = deste(n.pagina);
+    if (!incluir) continue;
     const chave = cap ? cap.titulo : SEM_CAPITULO;
-    const lista = grupos.get(chave) ?? [];
-    lista.push(n);
-    grupos.set(chave, lista);
+    notasPor.set(chave, [...(notasPor.get(chave) ?? []), n]);
+  }
+  const marcasPor = new Map<string, Marca[]>();
+  for (const m of ordenarMarcas((opcoes.marcas ?? []).filter((x) => x.livroId === livro.id))) {
+    const { incluir, cap } = deste(m.pagina);
+    if (!incluir) continue;
+    const chave = cap ? cap.titulo : SEM_CAPITULO;
+    marcasPor.set(chave, [...(marcasPor.get(chave) ?? []), m]);
   }
 
   const frontmatter = ['---', `livro: ${yamlTexto(livro.titulo)}`, `autor: ${yamlTexto(livro.autor || 'Desconhecido')}`];
-  if (opcoes.capitulo) {
-    frontmatter.push(`capitulo: ${yamlTexto(opcoes.capitulo.titulo)}`);
+  if (alvo) {
+    const f = faixaDoCapitulo(capitulos, alvo, total);
+    frontmatter.push(`capitulo: ${yamlTexto(alvo.titulo)}`, `paginas: "${f.inicio}-${f.fim}"`);
   } else if (capitulos.length > 0) {
     frontmatter.push(`capitulos: [${capitulos.map((c) => yamlTexto(c.titulo)).join(', ')}]`);
   }
   frontmatter.push(`data: ${dataLocal(agora)}`, '---');
 
   const corpo: string[] = [`# ${livro.titulo.replace(/\s+/g, ' ').trim()}`];
-  if (grupos.size === 0) corpo.push('', '_Sem notas ainda._');
+  if (notasPor.size === 0 && marcasPor.size === 0) corpo.push('', '_Sem notas ainda._');
 
-  const ordem = [...capitulos.map((c) => c.titulo), SEM_CAPITULO];
-  const jaEscritos = new Set<string>();
-  for (const titulo of ordem) {
-    const lista = grupos.get(titulo);
-    if (!lista || jaEscritos.has(titulo)) continue;
-    jaEscritos.add(titulo);
-    corpo.push('', `## ${titulo.replace(/\s+/g, ' ').trim()}`, '', lista.map(blocoDeNota).join('\n'));
-  }
+  const escritos = new Set<string>();
+  const secao = (titulo: string, cap: Capitulo | null) => {
+    if (escritos.has(titulo)) return;
+    const notasDoCap = notasPor.get(titulo);
+    const marcasDoCap = marcasPor.get(titulo);
+    // Capítulo com faixa definida pelo usuário aparece sempre (a faixa é informação); os demais, só com conteúdo.
+    const mostrar = !!notasDoCap || !!marcasDoCap || (cap?.fim !== undefined && (!alvo || alvo.titulo === cap.titulo));
+    if (!mostrar) return;
+    escritos.add(titulo);
+    corpo.push('', `## ${titulo.replace(/\s+/g, ' ').trim()}`);
+    if (cap) {
+      const f = faixaDoCapitulo(capitulos, cap, total);
+      corpo.push('', `_${faixaTexto(f.inicio, f.fim)}_`);
+    }
+    if (notasDoCap) corpo.push('', notasDoCap.map(blocoDeNota).join('\n'));
+    if (marcasDoCap) corpo.push('', '**Marcações**', '', marcasDoCap.map(blocoDeMarca).join('\n'));
+  };
+  for (const c of capitulos) secao(c.titulo, c);
+  secao(SEM_CAPITULO, null);
 
   return [...frontmatter, '', ...corpo].join('\n') + '\n';
 }

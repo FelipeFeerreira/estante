@@ -11,7 +11,7 @@ if (!arquivo) throw new Error('Informe o caminho do PDF.');
 const SAIDA = 'prova-saida/real';
 mkdirSync(SAIDA, { recursive: true });
 
-const servidor = spawn('npx', ['vite', 'preview', '--host', '127.0.0.1', '--port', '4174', '--strictPort'], { stdio: 'ignore', detached: true });
+const servidor = spawn('npx', ['vite', 'preview', '--host', '127.0.0.1', '--port', '4174', '--strictPort', '--bypass-lock'], { stdio: 'ignore', detached: true });
 const URL = 'http://127.0.0.1:4174/';
 for (let i = 0; i < 50; i++) {
   try { if ((await fetch(URL)).ok) break; } catch { /* espera */ }
