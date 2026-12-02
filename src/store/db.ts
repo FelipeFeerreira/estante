@@ -295,8 +295,16 @@ export class Repositorio {
       if (!meta.pendente) await sync.put({ ...meta, pendente: true });
     }
     const config = tx.objectStore('config');
-    for (const chave of await config.getAllKeys()) if (chave === 'cursor' || String(chave).startsWith('pdf:')) await config.delete(chave);
+    for (const chave of await config.getAllKeys()) if (chave === 'cursor' || String(chave).startsWith('pdf:') || String(chave).startsWith('catalogo:')) await config.delete(chave);
     await tx.done;
+  }
+
+  /** Todas as chaves de config que começam com `prefixo` (ex.: "catalogo:"), sem o prefixo. */
+  async configComPrefixo(prefixo: string): Promise<Map<string, number | string>> {
+    const faixa = IDBKeyRange.bound(prefixo, prefixo + '\uffff');
+    const chaves = await this.db.getAllKeys('config', faixa);
+    const valores = await this.db.getAll('config', faixa);
+    return new Map(chaves.map((c, i) => [String(c).slice(prefixo.length), valores[i] as number | string]));
   }
 
   /** Quantos registros esperam para ser enviados. */

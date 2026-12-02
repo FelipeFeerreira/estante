@@ -22,15 +22,25 @@ export interface ConfigGitHub {
   perfil: string;
 }
 
+/** meta.json de um livro no repositório. Aceita `tamanho` (escrito pelo app) ou `bytes` (escrito à mão). */
 export interface MetaPdf {
-  id: string;
+  id?: string;
   titulo: string;
+  subtitulo?: string;
+  autor?: string;
   paginas: number;
-  tamanho: number;
+  tamanho?: number;
+  bytes?: number;
   sha256: string;
-  enviadoEm: string;
-  enviadoPor: string;
+  idioma?: string;
+  /** Livro padrão: aparece primeiro na estante. */
+  padrao?: boolean;
+  criadoEm?: string;
+  enviadoEm?: string;
+  enviadoPor?: string;
 }
+
+const tamanhoDe = (m: MetaPdf): number => (typeof m.tamanho === 'number' ? m.tamanho : (m.bytes ?? -1));
 
 export function validarPerfil(p: string): boolean {
   return /^[a-z0-9][a-z0-9_-]{0,39}$/.test(p);
@@ -139,6 +149,16 @@ export class ClienteGitHub {
   /** Antes de subir um PDF: nunca sobe se o repositório não for privado (confere uma vez por sessão). */
   async garantirPrivado(): Promise<void> {
     if (!this.privadoOk) await this.verificarRepositorio();
+  }
+
+  /** Nomes das subpastas de uma pasta do repositório. Pasta inexistente = lista vazia. */
+  async listarPastas(path: string): Promise<string[]> {
+    const r = await this.chamar('GET', this.caminhoArquivo(path) + this.ref());
+    if (r.status === 404) return [];
+    if (!r.ok) throw new ErroSync('repositorio', `Não consegui listar ${path} (HTTP ${r.status}).`);
+    const j = (await r.json()) as unknown;
+    if (!Array.isArray(j)) return [];
+    return j.flatMap((x) => (x && typeof x === 'object' && (x as { type?: unknown }).type === 'dir' && typeof (x as { name?: unknown }).name === 'string' ? [(x as { name: string }).name] : []));
   }
 
   /** Lê um arquivo de texto. `null` se não existe. */
@@ -297,6 +317,9 @@ export function transporteGitHub(cliente: ClienteGitHub, perfil: string): Transp
 /* ---------------- PDFs ---------------- */
 
 export class ArquivosGitHub {
+  /** meta.json já lidos nesta sessão (são imutáveis): evita reler a cada sincronização. */
+  private readonly metas = new Map<string, MetaPdf>();
+
   constructor(
     private readonly cliente: ClienteGitHub,
     private readonly repo: Repositorio,
@@ -311,15 +334,77 @@ export class ArquivosGitHub {
 
   async metaRemota(id: string): Promise<MetaPdf | null> {
     if (!idSeguro(id)) return null;
+    const guardada = this.metas.get(id);
+    if (guardada) return guardada;
     const a = await this.cliente.ler(ArquivosGitHub.caminhoMeta(id));
     if (!a) return null;
     try {
       const m = JSON.parse(a.texto) as Partial<MetaPdf>;
-      if (typeof m.sha256 === 'string' && typeof m.tamanho === 'number' && typeof m.paginas === 'number') return m as MetaPdf;
+      if (typeof m.sha256 === 'string' && /^[0-9a-f]{64}$/.test(m.sha256) && typeof m.paginas === 'number' && m.paginas >= 1 && typeof m.titulo === 'string' && tamanhoDe(m as MetaPdf) >= 0) {
+        this.metas.set(id, m as MetaPdf);
+        return m as MetaPdf;
+      }
     } catch {
       /* cai no erro abaixo */
     }
     throw new ErroSync('resposta', 'O meta.json deste livro no repositório está inválido.');
+  }
+
+  /** sha256 do PDF que está neste aparelho (calculado uma vez e guardado). */
+  private async hashLocal(id: string): Promise<string | null> {
+    const guardado = await this.repo.lerConfigValor(`sha:${id}`);
+    if (typeof guardado === 'string') return guardado;
+    const dados = await this.repo.arquivo(id);
+    if (!dados) return null;
+    const h = await sha256Hex(dados);
+    await this.repo.gravarConfigValor(`sha:${id}`, h);
+    return h;
+  }
+
+  /**
+   * Lê o `meta.json` de cada pasta de `livros/` do repositório e mostra esses livros na estante sem o usuário fazer nada
+   * (o PDF só desce quando ele abre o livro). Livro cujo arquivo já está aqui (mesmo sha256) não duplica:
+   * o livro local passa a apontar para a pasta do repositório. Devolve quantos livros novos apareceram.
+   */
+  async descobrirCatalogo(): Promise<number> {
+    let novos = 0;
+    for (const pasta of await this.cliente.listarPastas('livros')) {
+      if (!idSeguro(pasta)) continue;
+      let meta: MetaPdf | null;
+      try {
+        meta = await this.metaRemota(pasta);
+      } catch (e) {
+        if (e instanceof ErroSync && e.tipo === 'resposta') continue; // meta quebrado: ignora esta pasta
+        throw e;
+      }
+      if (!meta) continue;
+      await this.repo.gravarConfigValor(`catalogo:${pasta}`, meta.padrao === true ? 'padrao' : 'repo');
+      const livros = await this.repo.livros();
+      const jaLigado = livros.some((l) => l.pdf === pasta);
+      if (!jaLigado) {
+        // o mesmo arquivo já está neste aparelho (importado à mão)? então é o mesmo livro: um cartão só
+        const comArquivo = await this.repo.livrosComArquivo();
+        let igual: (typeof livros)[number] | undefined;
+        for (const l of livros) {
+          if (l.id === pasta || !comArquivo.has(l.id) || l.pdf || (await this.repo.lerConfigValor(`pdf:${l.id}`)) === 'ok') continue;
+          if ((await this.hashLocal(l.id)) === meta.sha256) {
+            igual = l;
+            break;
+          }
+        }
+        if (igual) {
+          await this.repo.salvarLivro({ ...igual, pdf: pasta });
+          await this.repo.gravarConfigValor(`pdf:${igual.id}`, 'ok');
+          novos++; // a estante precisa ser redesenhada (o cartão duplicado some)
+          continue;
+        }
+      }
+      if (jaLigado || livros.some((l) => l.id === pasta)) continue;
+      const criado = meta.criadoEm && !Number.isNaN(Date.parse(meta.criadoEm)) ? new Date(meta.criadoEm).toISOString() : new Date().toISOString();
+      await this.repo.salvarLivro({ id: pasta, titulo: meta.titulo, autor: meta.autor ?? meta.subtitulo ?? '', paginas: meta.paginas, capitulos: [], adicionadoEm: criado });
+      novos++;
+    }
+    return novos;
   }
 
   /** Sobe os PDFs que estão neste aparelho e ainda não estão no repositório. Devolve avisos legíveis. */
@@ -328,7 +413,7 @@ export class ArquivosGitHub {
     let enviados = 0;
     const comArquivo = await this.repo.livrosComArquivo();
     for (const livro of await this.repo.livros()) {
-      if (!comArquivo.has(livro.id) || !idSeguro(livro.id)) continue;
+      if (!comArquivo.has(livro.id) || !idSeguro(livro.id) || livro.pdf) continue;
       const chave = `pdf:${livro.id}`;
       const marca = await this.repo.lerConfigValor(chave);
       if (marca === 'ok') continue;
@@ -349,11 +434,11 @@ export class ArquivosGitHub {
         continue;
       }
       await this.cliente.garantirPrivado();
-      const sha256 = await sha256Hex(dados);
+      const sha256 = (await this.hashLocal(livro.id)) ?? (await sha256Hex(dados));
       const existente = await this.cliente.ler(ArquivosGitHub.caminhoPdf(livro.id)).catch(() => null);
       // se um envio anterior parou no meio, o PDF já pode existir sem o meta.json: substitui usando o sha dele
       await this.cliente.gravar(ArquivosGitHub.caminhoPdf(livro.id), new Uint8Array(dados), `Estante: PDF de ${livro.id}`, existente?.sha);
-      const meta: MetaPdf = { id: livro.id, titulo: livro.titulo, paginas: livro.paginas, tamanho: dados.byteLength, sha256, enviadoEm: new Date().toISOString(), enviadoPor: this.repo.dispositivo };
+      const meta: MetaPdf = { id: livro.id, titulo: livro.titulo, paginas: livro.paginas, tamanho: dados.byteLength, bytes: dados.byteLength, sha256, enviadoEm: new Date().toISOString(), enviadoPor: this.repo.dispositivo };
       const atualMeta = await this.cliente.ler(ArquivosGitHub.caminhoMeta(livro.id));
       await this.cliente.gravar(ArquivosGitHub.caminhoMeta(livro.id), JSON.stringify(meta, null, 2) + '\n', `Estante: meta de ${livro.id}`, atualMeta?.sha);
       await this.repo.gravarConfigValor(chave, 'ok');
@@ -362,13 +447,20 @@ export class ArquivosGitHub {
     return { enviados, avisos };
   }
 
-  /** Baixa o PDF de um livro e confere tamanho e hash com o meta.json. */
+  /** Baixa o PDF de um livro (da pasta dele no repositório) e confere tamanho e sha256 com o meta.json. */
   async baixar(id: string, progresso?: (lidos: number, total: number) => void): Promise<ArrayBuffer> {
-    const meta = await this.metaRemota(id);
+    const livro = await this.repo.livro(id);
+    const pasta = livro?.pdf ?? id;
+    // o mesmo arquivo já pode estar aqui sob o id da pasta (ex.: baixado antes de o aparelho saber que são o mesmo livro)
+    if (pasta !== id) {
+      const local = await this.repo.arquivo(pasta);
+      if (local) return local;
+    }
+    const meta = await this.metaRemota(pasta);
     if (!meta) throw new ErroSync('repositorio', 'O PDF deste livro ainda não foi enviado ao repositório. No aparelho onde você o adicionou, abra a Estante com internet e espere "Em dia"; depois tente de novo.');
-    const bytes = await this.cliente.lerBytes(ArquivosGitHub.caminhoPdf(id), progresso);
-    if (bytes.byteLength !== meta.tamanho || (await sha256Hex(bytes)) !== meta.sha256) {
-      throw new ErroSync('resposta', 'O PDF baixado não confere com o original (tamanho ou hash diferente). Tente de novo.');
+    const bytes = await this.cliente.lerBytes(ArquivosGitHub.caminhoPdf(pasta), progresso);
+    if (bytes.byteLength !== tamanhoDe(meta) || (await sha256Hex(bytes)) !== meta.sha256) {
+      throw new ErroSync('resposta', 'O PDF baixado não confere com o original (tamanho ou sha256 diferente). Tente de novo.');
     }
     await this.repo.gravarConfigValor(`pdf:${id}`, 'ok');
     return bytes;
@@ -404,8 +496,9 @@ export class MotorGitHub implements Motor {
   async sincronizar(): Promise<ResultadoMotor> {
     // 1º o estado (o outro aparelho já vê o livro), 2º os PDFs que faltam subir
     const r = await new Sincronizador(this.repo, transporteGitHub(this.cliente, this.perfil)).sincronizar();
+    const novos = await this.arquivos.descobrirCatalogo();
     const { avisos } = await this.arquivos.enviarPendentes();
-    return { ...r, avisos };
+    return { ...r, alterados: r.alterados + novos, avisos };
   }
 
   baixarPdf(livroId: string, progresso?: (lidos: number, total: number) => void): Promise<ArrayBuffer> {

@@ -31,7 +31,7 @@ export interface Versao {
 
 /** Campos permitidos por tipo. Nada fora desta lista entra nem sai. */
 export const CAMPOS: Record<TipoRegistro, readonly string[]> = {
-  livro: ['titulo', 'autor', 'paginas', 'capitulos', 'adicionadoEm', 'apagado'],
+  livro: ['titulo', 'autor', 'paginas', 'capitulos', 'adicionadoEm', 'pdf', 'apagado'],
   posicao: ['pos', 'apagado'],
   nota: ['livroId', 'pagina', 'trecho', 'texto', 'criadoEm', 'apagado'],
   marca: ['livroId', 'pagina', 'cor', 'area', 'trecho', 'nota', 'criadoEm', 'apagado'],
@@ -102,7 +102,7 @@ export function camposDe(tipo: TipoRegistro, v: Valor): Record<string, Json> {
   switch (tipo) {
     case 'livro': {
       const l = v as Livro;
-      return { titulo: l.titulo, autor: l.autor, paginas: l.paginas, capitulos: l.capitulos as unknown as Json, adicionadoEm: l.adicionadoEm };
+      return { titulo: l.titulo, autor: l.autor, paginas: l.paginas, capitulos: l.capitulos as unknown as Json, adicionadoEm: l.adicionadoEm, ...(l.pdf ? { pdf: l.pdf } : {}) };
     }
     case 'posicao': {
       const p = v as Posicao;
@@ -148,7 +148,7 @@ export function valorDe(r: Registro): Valor | null {
         if (!ehObj(x) || !ehTexto(x.titulo) || !ehNum(x.pagina)) return [];
         return [ehNum(x.fim) ? { titulo: x.titulo, pagina: x.pagina, fim: x.fim } : { titulo: x.titulo, pagina: x.pagina }];
       });
-      return { id: r.id, titulo: c('titulo') as string, autor: textoOuNull(c('autor')) ?? '', paginas: c('paginas') as number, capitulos, adicionadoEm: isoOuAgora(c('adicionadoEm'), tMax) };
+      return { id: r.id, titulo: c('titulo') as string, autor: textoOuNull(c('autor')) ?? '', paginas: c('paginas') as number, capitulos, adicionadoEm: isoOuAgora(c('adicionadoEm'), tMax), ...(ehTexto(c('pdf')) && /^[A-Za-z0-9_-]{1,80}$/.test(c('pdf') as string) ? { pdf: c('pdf') as string } : {}) };
     }
     case 'posicao': {
       const pos = c('pos');

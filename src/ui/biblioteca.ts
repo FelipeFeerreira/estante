@@ -11,7 +11,14 @@ import { avisar, el } from './util';
     toque abre o leitor. Sem capa, o cartão vira um bloco com as iniciais do título. */
 export async function telaBiblioteca(raiz: HTMLElement, repo: Repositorio, sync?: Controlador): Promise<() => void> {
   raiz.replaceChildren();
-  const [livros, posicoes, capas, comArquivo] = await Promise.all([repo.livros(), repo.posicoes(), repo.capas(), repo.livrosComArquivo()]);
+  const [todos, posicoes, capas, comArquivo, catalogo] = await Promise.all([repo.livros(), repo.posicoes(), repo.capas(), repo.livrosComArquivo(), repo.configComPrefixo('catalogo:')]);
+  // Mesmo arquivo = mesmo livro: se outro livro aponta para a pasta deste (`pdf`), este não aparece de novo.
+  const apontados = new Set(todos.flatMap((l) => (l.pdf ? [l.pdf] : [])));
+  const doRepo = (l: Livro) => catalogo.get(l.pdf ?? l.id);
+  // Livros padrão do repositório primeiro; depois os mais recentes.
+  const livros = todos
+    .filter((l) => !apontados.has(l.id))
+    .sort((a, b) => Number(doRepo(b) === 'padrao') - Number(doRepo(a) === 'padrao') || b.adicionadoEm.localeCompare(a.adicionadoEm));
   const posDe = new Map(posicoes.map((p) => [p.livroId, p]));
 
   const entrada = el('input', { type: 'file', accept: 'application/pdf,.pdf', class: 'oculto', id: 'arquivo' });
@@ -63,6 +70,21 @@ export async function telaBiblioteca(raiz: HTMLElement, repo: Repositorio, sync?
     ),
   );
 
+  // Estante vazia e sem sincronização: um cartão único aponta para o botão ⇅ (o PDF mora no repositório privado).
+  const buscado = !!sync && sync.ligado && sync.estado.fase === 'ocioso' && sync.estado.ultima !== null;
+  if (livros.length === 0 && sync && !buscado) {
+    const e = sync.estado.fase;
+    const texto = !sync.ligado ? 'Conecte a sincronização para baixar' : e === 'erro' ? 'Sem conexão com o repositório. Toque em ⇅ para ver o motivo' : 'Procurando no seu repositório…';
+    const cartaoPadrao = el(
+      'button',
+      { type: 'button', class: 'cartao-padrao', id: 'cartao-padrao' },
+      el('span', { class: 'capa sem-capa' }, el('span', {}, 'D')),
+      el('span', { class: 'legenda' }, el('strong', {}, 'A Divina Comédia'), el('span', {}, texto)),
+    );
+    cartaoPadrao.addEventListener('click', () => abrirSincronizacao(sync));
+    grade.append(el('li', { class: 'cartao-catalogo' }, cartaoPadrao));
+  }
+
   for (const l of livros) {
     const pos = posDe.get(l.id);
     const pct = pos ? percentualLido(pos, l.paginas) : 0;
@@ -91,7 +113,7 @@ export async function telaBiblioteca(raiz: HTMLElement, repo: Repositorio, sync?
             ...(semArquivo ? [el('span', { class: 'etiqueta-pdf' }, 'PDF ainda não baixado')] : []),
             ...(pct > 0 ? [el('div', { class: 'progresso-cartao' }, el('i', { style: `width:${pct}%` }))] : []),
           ),
-          el('div', { class: 'legenda' }, el('strong', {}, l.titulo), el('span', {}, detalhe)),
+          el('div', { class: 'legenda' }, el('strong', {}, l.titulo), el('span', {}, detalhe), ...(doRepo(l) ? [el('span', { class: 'selo-repo' }, 'do seu repositório')] : [])),
         ),
       ),
     );
@@ -118,7 +140,7 @@ export async function telaBiblioteca(raiz: HTMLElement, repo: Repositorio, sync?
       'main',
       { class: 'biblioteca' },
       el('header', { class: 'topo' }, el('h1', {}, 'Estante'), el('span', { class: 'contagem' }, `${livros.length} livro${livros.length === 1 ? '' : 's'}`), ...(botaoSync ? [botaoSync] : [])),
-      ...(livros.length === 0
+      ...(livros.length === 0 && (!sync || buscado)
         ? [el('p', { class: 'vazio' }, 'Sua estante está vazia. Adicione um PDF seu: ele fica neste aparelho (e no seu repositório privado, se você conectar a sincronização).')]
         : []),
       grade,

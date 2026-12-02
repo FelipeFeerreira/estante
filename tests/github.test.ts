@@ -9,6 +9,7 @@ import { ErroSync } from '../src/sync/cliente';
 import { lerConfig } from '../src/sync/config';
 import { ClienteGitHub, LIMITE_PDF, MotorGitHub, paraBase64, sha256Hex, type ConfigGitHub } from '../src/sync/github';
 import { Controlador } from '../src/sync/controlador';
+import { codigoPareceValido, extrairCodigoDoHash, limparFragmento } from '../src/sync/link';
 
 const TOKEN = 'github_pat_TESTE_nunca_aparece_em_url_0123456789';
 const livro: Livro = { id: 'l1', titulo: 'Divina Comédia', autor: 'Dante', paginas: 220, capitulos: [{ titulo: 'Canto I', pagina: 1, fim: 10 }], adicionadoEm: '2026-12-02T12:00:00.000Z' };
@@ -59,7 +60,13 @@ class GitHubFalso {
     const ramo = url.searchParams.get('ref') ?? '';
     if (metodo === 'GET') {
       const a = this.arquivos.get(`${ramo}:${path}`);
-      if (!a) return json(404, { message: 'Not Found' });
+      if (!a) {
+        // pasta: lista as subpastas (como a contents API)
+        const prefixo = `${ramo}:${path}/`;
+        const nomes = new Set([...this.arquivos.keys()].filter((k) => k.startsWith(prefixo)).map((k) => k.slice(prefixo.length).split('/')[0]!));
+        if (nomes.size > 0) return json(200, [...nomes].map((name) => ({ name, type: 'dir' })));
+        return json(404, { message: 'Not Found' });
+      }
       if ((h.get('accept') ?? '').includes('raw')) return new Response(a.bytes as BodyInit, { status: 200, headers: { 'content-length': String(a.bytes.length) } });
       const grande = a.bytes.length > 1024 * 1024;
       return json(200, { type: 'file', sha: a.sha, size: a.bytes.length, encoding: grande ? 'none' : 'base64', content: grande ? '' : Buffer.from(a.bytes).toString('base64').replace(/(.{60})/g, '$1\n') });
@@ -374,5 +381,118 @@ describe('configuração local e controlador', () => {
     await c.ler('estado/principal.json');
     expect(gh.urls.length).toBeGreaterThan(3);
     expect(gh.urls.some((u) => u.includes(TOKEN))).toBe(false);
+  });
+});
+
+
+describe('livros padrão do repositório (catálogo)', () => {
+  const DIVINA = pdf(40_000, 9);
+  /** O que o Felipe/Ditador subiram à mão: pasta com meta.json (campo `bytes`, `padrao`) e livro.pdf. */
+  async function repoComDivina(gh: GitHubFalso) {
+    gh.guardar('', 'livros/divina-comedia/livro.pdf', new Uint8Array(DIVINA));
+    const meta = { id: 'divina-comedia', titulo: 'A Divina Comédia', subtitulo: 'Inferno — edição bilíngue', paginas: 220, bytes: DIVINA.byteLength, sha256: await sha256Hex(DIVINA), idioma: 'pt', padrao: true, criadoEm: '2026-12-02' };
+    gh.guardar('', 'livros/divina-comedia/meta.json', new TextEncoder().encode(JSON.stringify(meta)));
+  }
+
+  it('ao conectar, o livro padrão aparece na estante sem baixar o PDF; o download vem só ao abrir, conferido por sha256', async () => {
+    const gh = new GitHubFalso();
+    await repoComDivina(gh);
+    const b = await aparelho('celular', gh, { agora: 1 });
+    const r = await b.motor.sincronizar();
+    expect(r.alterados).toBeGreaterThan(0);
+    const l = await b.repo.livro('divina-comedia');
+    expect(l).toMatchObject({ titulo: 'A Divina Comédia', paginas: 220, autor: 'Inferno — edição bilíngue', capitulos: [] });
+    expect((await b.repo.configComPrefixo('catalogo:')).get('divina-comedia')).toBe('padrao');
+    expect(gh.metodos.filter((m) => m === 'GET livros/divina-comedia/livro.pdf')).toEqual([]); // nada baixado ainda
+    expect((await b.repo.livrosComArquivo()).size).toBe(0);
+    const passos: number[] = [];
+    const bytes = await b.motor.baixarPdf('divina-comedia', (lidos, total) => passos.push(lidos / total));
+    expect(new Uint8Array(bytes)).toEqual(new Uint8Array(DIVINA));
+    expect(passos.at(-1)).toBe(1);
+    expect(gh.metodos.filter((m) => m === 'GET livros/divina-comedia/livro.pdf').length).toBe(1);
+    // sincronizar de novo não recria nem muda nada
+    const r2 = await b.motor.sincronizar();
+    expect((await b.repo.livros()).length).toBe(1);
+    expect(r2.alterados).toBe(0);
+  });
+
+  it('PDF baixado com sha256 diferente do meta.json é recusado', async () => {
+    const gh = new GitHubFalso();
+    await repoComDivina(gh);
+    gh.arquivos.get(':livros/divina-comedia/livro.pdf')!.bytes = new Uint8Array(pdf(40_000, 10)); // mesmo tamanho, outro conteúdo
+    const b = await aparelho('celular', gh, { agora: 1 });
+    await b.motor.sincronizar();
+    const e = await b.motor.baixarPdf('divina-comedia').catch((x) => x);
+    expect(e.tipo).toBe('resposta');
+    expect(e.message).toMatch(/sha256 diferente/);
+  });
+
+  it('mesmo sha256 já neste aparelho = um livro só: liga ao da pasta, não sobe de novo e o outro aparelho não duplica', async () => {
+    const gh = new GitHubFalso();
+    await repoComDivina(gh);
+    const rel = { agora: 1_000_000 };
+    const pc = await aparelho('pc', gh, rel);
+    const cel = await aparelho('celular', gh, rel);
+    await pc.repo.adicionarLivro({ ...livro, id: 'l-local', titulo: 'Divina (minha cópia)', paginas: 220 }, DIVINA); // importada à mão
+    await pc.repo.salvarPosicao(criarPosicao('l-local', { pagina: 7, deslocamento: 0 }, 220));
+    await pc.motor.sincronizar();
+    const l = await pc.repo.livro('l-local');
+    expect(l?.pdf).toBe('divina-comedia');
+    expect(await pc.repo.livro('divina-comedia')).toBeUndefined(); // sem cartão duplicado
+    expect(gh.gravacoes('livros/l-local/livro.pdf')).toBe(0); // nada foi enviado de novo
+    await pc.motor.sincronizar(); // o vínculo sobe no estado
+    await cel.motor.sincronizar();
+    const livros = await cel.repo.livros();
+    expect(livros.map((x) => x.id)).toEqual(['l-local']); // um livro só no celular também
+    expect((await cel.repo.posicao('l-local'))?.pagina).toBe(7);
+    const bytes = await cel.motor.baixarPdf('l-local'); // baixa da pasta do padrão
+    expect(new Uint8Array(bytes)).toEqual(new Uint8Array(DIVINA));
+  });
+
+  it('meta.json inválido é ignorado e meta com `tamanho` (escrito pelo app) continua válido', async () => {
+    const gh = new GitHubFalso();
+    gh.guardar('', 'livros/quebrado/meta.json', new TextEncoder().encode('{"titulo":1}'));
+    gh.guardar('', 'livros/quebrado/livro.pdf', new Uint8Array(3));
+    const a = await aparelho('pc', gh, { agora: 1 });
+    await a.repo.adicionarLivro(livro, pdf(500));
+    await a.motor.sincronizar();
+    expect((await a.repo.livros()).map((x) => x.id)).toEqual(['l1']);
+    expect(JSON.parse(gh.texto('livros/l1/meta.json')!)).toMatchObject({ tamanho: 500, bytes: 500 });
+    const b = await aparelho('celular', gh, { agora: 1 });
+    await b.motor.sincronizar();
+    expect((await b.repo.livros()).map((x) => x.id)).toEqual(['l1']);
+  });
+
+  it('campo `pdf` com caminho perigoso vindo do repositório é descartado', async () => {
+    const gh = new GitHubFalso();
+    const estado = { formato: 'estante-estado-1', perfil: 'principal', versao: 1, registros: [{ tipo: 'livro', id: 'x1', campos: { titulo: { valor: 'X', t: 5, d: 'z' }, paginas: { valor: 10, t: 5, d: 'z' }, pdf: { valor: '../../outro', t: 5, d: 'z' } } }] };
+    gh.guardar('', 'estado/principal.json', new TextEncoder().encode(JSON.stringify(estado)));
+    const a = await aparelho('pc', gh, { agora: 1 });
+    await a.motor.sincronizar();
+    expect((await a.repo.livro('x1'))?.pdf).toBeUndefined();
+  });
+});
+
+describe('código por link', () => {
+  it('extrai só #codigo=…, decodifica e ignora outros hashes', () => {
+    expect(extrairCodigoDoHash('#codigo=github_pat_ABC123_def')).toBe('github_pat_ABC123_def');
+    expect(extrairCodigoDoHash('#codigo=abc%2Bdef&x=1')).toBe('abc+def');
+    expect(extrairCodigoDoHash('#/livro/l-1')).toBeNull();
+    expect(extrairCodigoDoHash('')).toBeNull();
+    expect(extrairCodigoDoHash('#codigo=%E0%A4%A')).toBe('');
+  });
+  it('só aceita formato de token (sem espaço, URL ou lixo)', () => {
+    expect(codigoPareceValido('github_pat_11ABCDEFG0123456789_abcdefghijklmnop')).toBe(true);
+    expect(codigoPareceValido('curto')).toBe(false);
+    expect(codigoPareceValido('com espaço no meio do codigo aqui')).toBe(false);
+    expect(codigoPareceValido('https://evil.example/x/xxxxxxxxxxxxxxxxxxxxxxxx')).toBe(false);
+  });
+  it('limparFragmento troca a URL sem o hash e não cria entrada no histórico', () => {
+    const chamadas: unknown[][] = [];
+    (globalThis as { history?: unknown }).history = { replaceState: (...a: unknown[]) => chamadas.push(a) };
+    (globalThis as { location?: unknown }).location = { pathname: '/estante/', search: '?a=1', hash: '#codigo=segredo' };
+    limparFragmento();
+    expect(chamadas).toEqual([[null, '', '/estante/?a=1']]);
+    expect(JSON.stringify(chamadas)).not.toContain('segredo');
   });
 });

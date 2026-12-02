@@ -34,6 +34,11 @@ export class Controlador extends EventTarget {
     private readonly criarMotor: (repo: Repositorio, c: ConfigSync) => Motor = criarMotorPadrao,
   ) {
     super();
+    this.partirDoConfig();
+  }
+
+  private partirDoConfig(): void {
+    if (this.config) this.estado = { ...this.estado, fase: 'ocioso', mensagem: 'Conectado.' };
   }
 
   get ligado(): boolean {

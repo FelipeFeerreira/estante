@@ -2,8 +2,14 @@ import './style.css';
 import { abrirBanco, Repositorio } from './store/db';
 import { idDoDispositivo } from './sync/config';
 import { Controlador } from './sync/controlador';
+import { extrairCodigoDoHash, limparFragmento } from './sync/link';
+import { conectarPorLink } from './ui/sincronizacao';
 import { telaBiblioteca } from './ui/biblioteca';
 import { telaLeitor } from './ui/leitor';
+
+// Código por link (#codigo=…): lido e apagado da barra de endereço ANTES de qualquer outra coisa.
+const codigoDoLink = extrairCodigoDoHash(location.hash);
+if (codigoDoLink !== null) limparFragmento();
 
 const raiz = document.getElementById('app')!;
 let limpar: () => void = () => {};
@@ -35,4 +41,5 @@ sync.addEventListener('dados', () => {
 });
 await rotear(repo, sync);
 sync.iniciar();
+if (codigoDoLink !== null) void conectarPorLink(sync, codigoDoLink);
 if (navigator.storage?.persist) void navigator.storage.persist();

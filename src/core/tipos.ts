@@ -14,6 +14,8 @@ export interface Livro {
   paginas: number;
   capitulos: Capitulo[];
   adicionadoEm: string; // ISO
+  /** Pasta do PDF no repositório privado quando é outra que `id` (mesmo arquivo, mesmo sha256). */
+  pdf?: string;
 }
 
 /** Posição de leitura: página (1-based) e fração (0..1) da altura da página já rolada. */

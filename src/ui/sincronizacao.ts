@@ -2,6 +2,7 @@ import { ErroSync } from '../sync/cliente';
 import { gravarConfig, limparConfig, validarUrl } from '../sync/config';
 import type { Controlador } from '../sync/controlador';
 import { MotorGitHub } from '../sync/github';
+import { codigoPareceValido } from '../sync/link';
 import { avisar, el, folha, haQuanto } from './util';
 
 /**
@@ -9,13 +10,31 @@ import { avisar, el, folha, haQuanto } from './util';
  * Caminho principal: "código de sincronização" (token do GitHub) que liga a Estante a um repositório PRIVADO seu.
  * Servidor próprio (Postgres) fica em "Avançado", desligado por padrão.
  */
-export function abrirSincronizacao(ctl: Controlador): void {
+/** Conecta com o código vindo do link (#codigo=…). Em falha, mostra o motivo e não altera nada do que já existe. */
+export async function conectarPorLink(ctl: Controlador, codigo: string): Promise<void> {
+  if (!codigoPareceValido(codigo)) {
+    abrirSincronizacao(ctl, 'O código do link está incompleto ou não é um código do GitHub. Copie o link inteiro de novo.');
+    return;
+  }
+  try {
+    const cfg = await MotorGitHub.conectar(codigo);
+    gravarConfig(cfg);
+    await ctl.configurar(cfg);
+    avisar('Conectado ao seu repositório privado. Sincronizando…');
+    void ctl.agora();
+  } catch (e) {
+    abrirSincronizacao(ctl, e instanceof ErroSync ? e.message : 'Não consegui conectar com o código do link.');
+  }
+}
+
+export function abrirSincronizacao(ctl: Controlador, erroInicial = ''): void {
   const codigo = el('input', { type: 'password', placeholder: 'Cole o código de sincronização', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', 'aria-label': 'Código de sincronização', id: 'codigo-sync' });
-  const erro = el('p', { class: 'erro', role: 'alert' });
+  const erro = el('p', { class: 'erro', role: 'alert' }, erroInicial);
   const status = el('p', { class: 'estado-sync', role: 'status', id: 'sync-status' });
   const avisos = el('ul', { class: 'avisos-sync' });
   const corpo = el('div', { class: 'sync-corpo' });
 
+  const d0 = new EventTarget(); // avisa o fechamento da folha, para esconder o código
   const pintar = () => {
     const e = ctl.estado;
     const c = ctl.configAtual;
@@ -45,7 +64,37 @@ export function abrirSincronizacao(ctl: Controlador): void {
         montar();
         pintar();
       });
-      corpo.append(el('div', { class: 'acoes' }, agora), desconectar);
+      // Mostrar/copiar o código: para levar a outro aparelho sem criar um token novo. Só revela ao toque.
+      const mostrar = el('button', { type: 'button', class: 'botao sec', id: 'sync-mostrar' }, 'Mostrar código');
+      const aviso = el('p', { class: 'explica aviso-pdf', id: 'sync-codigo-aviso', hidden: '' }, 'Este código é uma senha do seu repositório: quem o tiver lê e altera seus livros e notas. Não publique nem mande em grupo.');
+      const visivel = el('input', { type: 'text', readonly: '', id: 'sync-codigo-visivel', autocomplete: 'off', spellcheck: 'false', 'aria-label': 'Código de sincronização (somente leitura)', hidden: '' });
+      const copiar = el('button', { type: 'button', class: 'botao', id: 'sync-copiar', hidden: '' }, 'Copiar');
+      const esconder = () => {
+        visivel.value = '';
+        visivel.hidden = aviso.hidden = copiar.hidden = true;
+        mostrar.textContent = 'Mostrar código';
+      };
+      mostrar.addEventListener('click', () => {
+        if (!visivel.hidden) return esconder();
+        const atual = ctl.configAtual;
+        if (atual?.tipo !== 'github') return;
+        visivel.value = atual.token;
+        visivel.hidden = aviso.hidden = copiar.hidden = false;
+        mostrar.textContent = 'Ocultar código';
+        visivel.select();
+      });
+      visivel.addEventListener('focus', () => visivel.select());
+      copiar.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(visivel.value);
+        } catch {
+          visivel.select();
+          document.execCommand('copy');
+        }
+        avisar('Código copiado.');
+      });
+      d0.addEventListener('close', esconder);
+      corpo.append(el('div', { class: 'acoes' }, agora, ...(c.tipo === 'github' ? [mostrar] : [])), aviso, visivel, ...(c.tipo === 'github' ? [el('div', { class: 'acoes' }, copiar)] : []), desconectar);
       return;
     }
     const conectar = el('button', { type: 'button', class: 'botao', id: 'sync-conectar' }, 'Conectar');
@@ -134,6 +183,9 @@ export function abrirSincronizacao(ctl: Controlador): void {
     avisos,
     fechar,
   );
-  d.addEventListener('close', () => ctl.removeEventListener('estado', aoEstado));
+  d.addEventListener('close', () => {
+    ctl.removeEventListener('estado', aoEstado);
+    d0.dispatchEvent(new Event('close'));
+  });
   fechar.addEventListener('click', () => d.close());
 }
