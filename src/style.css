@@ -114,9 +114,11 @@ a { color: inherit; }
 
 /* marcações coloridas */
 .marcas { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
-.marca { position: absolute; background: var(--cor); opacity: .45; mix-blend-mode: multiply; border-radius: 2px; }
-.leitor.noite .marca { mix-blend-mode: screen; opacity: .5; }
-.marca.previa { z-index: 3; opacity: .55; outline: 2px solid var(--cor); mix-blend-mode: normal; }
+.marca { position: absolute; }
+.marca .fundo { position: absolute; inset: 0; background: var(--cor); opacity: .45; mix-blend-mode: multiply; border-radius: 2px; }
+.leitor.noite .marca .fundo { mix-blend-mode: screen; opacity: .5; }
+.marca .ponto { position: absolute; top: 3px; right: 3px; width: 9px; height: 9px; border-radius: 50%; background: #2b2118; border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, .35); }
+.marca.previa { z-index: 3; background: var(--cor); opacity: .55; outline: 2px solid var(--cor); }
 .barra.cores { display: none; bottom: 0; flex-direction: column; gap: 8px; padding-bottom: max(8px, env(safe-area-inset-bottom)); }
 .leitor.marcando .barra.cores { display: flex; }
 .leitor.marcando .barra.base { display: none; }
@@ -137,3 +139,9 @@ a { color: inherit; }
   .cor { width: 40px; height: 40px; }
   .nav-pag { min-height: 40px; }
 }
+
+/* folha da marcação */
+.folha .linha-cores { display: flex; gap: 10px; justify-content: space-between; margin: 4px 0 12px; }
+.folha .linha-cores .cor { width: 46px; height: 46px; }
+.botao.perigo-bt { background: transparent; color: var(--perigo); border: 1px solid var(--perigo); flex-basis: 100%; }
+.botao.perigo-bt.armado { background: var(--perigo); color: #1b0d08; }

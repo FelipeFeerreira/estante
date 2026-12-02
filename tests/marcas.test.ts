@@ -47,7 +47,7 @@ describe('criarMarca', () => {
   const agora = new Date('2026-12-02T12:00:00Z');
   it('guarda cor, página e retângulo', () => {
     const m = criarMarca({ livroId: 'l1', pagina: 5, cor: 'rosa', retangulo }, 320, agora, 'm-1');
-    expect(m).toEqual({ id: 'm-1', livroId: 'l1', pagina: 5, cor: 'rosa', x: 10, y: 20, w: 30, h: 5, trecho: null, criadoEm: agora.toISOString() });
+    expect(m).toEqual({ id: 'm-1', livroId: 'l1', pagina: 5, cor: 'rosa', x: 10, y: 20, w: 30, h: 5, trecho: null, nota: null, criadoEm: agora.toISOString() });
   });
   it('tem 5 cores, na ordem pedida', () => {
     expect(CORES.map((c) => c.id)).toEqual(['amarelo', 'verde', 'azul', 'rosa', 'laranja']);
@@ -74,7 +74,7 @@ describe('marcasDaPagina / ordenarMarcas', () => {
   });
 });
 
-import { agruparCaixasPorLinha, marcaNoPonto } from '../src/core/marcas';
+import { agruparCaixasPorLinha, alterarMarca, limparNota, marcaNoPonto, normalizarMarca, removerMarca } from '../src/core/marcas';
 
 describe('agruparCaixasPorLinha', () => {
   it('junta trechos da mesma linha e separa linhas diferentes', () => {
@@ -104,5 +104,67 @@ describe('marcaNoPonto', () => {
   it('fora de qualquer marca ou em outra página: null', () => {
     expect(marcaNoPonto(todas, 5, { x: 90, y: 90 })).toBeNull();
     expect(marcaNoPonto(todas, 7, { x: 12, y: 15 })).toBeNull();
+  });
+});
+
+describe('nota opcional da marcação', () => {
+  const retangulo = { x: 10, y: 20, w: 30, h: 5 };
+  const nova = (nota?: string | null) => criarMarca({ livroId: 'l', pagina: 5, cor: 'amarelo', retangulo, nota }, 99, new Date('2026-12-02T12:00:00Z'), 'm');
+
+  it('salvar sem nota é válido: nota null', () => {
+    expect(nova().nota).toBeNull();
+    expect(nova(null).nota).toBeNull();
+    expect(nova('').nota).toBeNull();
+    expect(nova('   \n ').nota).toBeNull();
+  });
+  it('com nota: guarda o texto aparado, mantendo as quebras de linha', () => {
+    expect(nova('  abismo  ').nota).toBe('abismo');
+    expect(nova('linha 1\r\nlinha 2').nota).toBe('linha 1\nlinha 2');
+  });
+  it('limparNota ignora o que não é texto', () => {
+    expect(limparNota(42)).toBeNull();
+    expect(limparNota(undefined)).toBeNull();
+    expect(limparNota({})).toBeNull();
+  });
+});
+
+describe('alterarMarca', () => {
+  const base = criarMarca({ livroId: 'l', pagina: 5, cor: 'amarelo', retangulo: { x: 10, y: 20, w: 30, h: 5 }, trecho: 'tr', nota: 'abismo' }, 99, new Date('2026-12-02T12:00:00Z'), 'm');
+  it('troca só a cor: nota, posição, página, trecho e data seguem iguais', () => {
+    const r = alterarMarca(base, { cor: 'rosa' });
+    expect(r).toEqual({ ...base, cor: 'rosa' });
+    expect(base.cor).toBe('amarelo'); // original intacto
+  });
+  it('troca a nota; texto vazio tira a nota; sem informar mantém', () => {
+    expect(alterarMarca(base, { nota: '  novo texto ' }).nota).toBe('novo texto');
+    expect(alterarMarca(base, { nota: '' }).nota).toBeNull();
+    expect(alterarMarca(base, { nota: null }).nota).toBeNull();
+    expect(alterarMarca(base, { cor: 'verde' }).nota).toBe('abismo');
+  });
+  it('recusa cor inválida', () => {
+    expect(() => alterarMarca(base, { cor: 'roxo' as never })).toThrow(/Cor/);
+  });
+});
+
+describe('removerMarca', () => {
+  const mk = (id: string, nota: string | null) => criarMarca({ livroId: 'l', pagina: 5, cor: 'azul', retangulo: { x: 1, y: 1, w: 5, h: 5 }, nota }, 99, new Date('2026-12-02T12:00:00Z'), id);
+  it('tira só a marca pedida, com a nota dela; as outras ficam', () => {
+    const lista = [mk('a', 'abismo'), mk('b', 'outra'), mk('c', null)];
+    const depois = removerMarca(lista, 'a');
+    expect(depois.map((m) => m.id)).toEqual(['b', 'c']);
+    expect(JSON.stringify(depois)).not.toContain('abismo');
+    expect(lista.length).toBe(3); // lista original intacta
+  });
+  it('id inexistente não remove nada (toque fora não apaga)', () => {
+    const lista = [mk('a', null), mk('b', null)];
+    expect(removerMarca(lista, 'nao-existe')).toEqual(lista);
+  });
+});
+
+describe('normalizarMarca', () => {
+  it('marca antiga sem o campo nota ganha nota null', () => {
+    const velha = { id: 'x', livroId: 'l', pagina: 1, cor: 'verde' as const, x: 1, y: 1, w: 5, h: 5, trecho: null, criadoEm: '2026-12-01T00:00:00.000Z' };
+    expect(normalizarMarca(velha)).toEqual({ ...velha, nota: null });
+    expect(normalizarMarca({ ...velha, nota: 'mantém' }).nota).toBe('mantém');
   });
 });

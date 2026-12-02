@@ -63,7 +63,7 @@ export function retanguloDeCaixa(
 }
 
 export function criarMarca(
-  entrada: { livroId: string; pagina: number; cor: CorMarca; retangulo: Retangulo; trecho?: string | null },
+  entrada: { livroId: string; pagina: number; cor: CorMarca; retangulo: Retangulo; trecho?: string | null; nota?: string | null },
   totalPaginas: number,
   agora: Date = new Date(),
   id: string = novoId('m'),
@@ -76,7 +76,37 @@ export function criarMarca(
   const pagina = Math.floor(entrada.pagina);
   if (!(pagina >= 1 && pagina <= totalPaginas)) throw new Error('Página fora do livro.');
   const trecho = entrada.trecho?.replace(/\s+/g, ' ').trim() || null;
-  return { id, livroId: entrada.livroId, pagina, cor: entrada.cor, x: r.x, y: r.y, w: r.w, h: r.h, trecho, criadoEm: agora.toISOString() };
+  return { id, livroId: entrada.livroId, pagina, cor: entrada.cor, x: r.x, y: r.y, w: r.w, h: r.h, trecho, nota: limparNota(entrada.nota), criadoEm: agora.toISOString() };
+}
+
+/** Nota opcional: só espaço em branco ou ausente = sem nota (null). Quebras de linha do usuário são mantidas. */
+export function limparNota(nota: unknown): string | null {
+  if (typeof nota !== 'string') return null;
+  const limpa = nota.replace(/\r\n?/g, '\n').trim();
+  return limpa === '' ? null : limpa;
+}
+
+/**
+ * Altera cor e/ou nota de uma marca existente. Posição, página, trecho e data não mudam.
+ * `nota: ''` ou `null` tira a nota; `undefined` mantém a que está.
+ */
+export function alterarMarca(marca: Marca, mudanca: { cor?: CorMarca; nota?: string | null }): Marca {
+  if (mudanca.cor !== undefined && !ehCor(mudanca.cor)) throw new Error('Cor inválida.');
+  return {
+    ...marca,
+    cor: mudanca.cor ?? marca.cor,
+    nota: mudanca.nota === undefined ? marca.nota : limparNota(mudanca.nota),
+  };
+}
+
+/** Lista sem a marca de id dado (só ela; nada mais sai junto). */
+export function removerMarca(marcas: readonly Marca[], id: string): Marca[] {
+  return marcas.filter((m) => m.id !== id);
+}
+
+/** Marca lida do banco ou de arquivo antigo: garante o campo `nota` (vazio quando ausente). */
+export function normalizarMarca(bruta: Marca | (Omit<Marca, 'nota'> & { nota?: unknown })): Marca {
+  return { ...bruta, nota: limparNota(bruta.nota) };
 }
 
 export function marcasDaPagina(marcas: readonly Marca[], pagina: number): Marca[] {

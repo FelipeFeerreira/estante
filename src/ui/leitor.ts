@@ -1,7 +1,7 @@
 import 'pdfjs-dist/web/pdf_viewer.css';
 import { adicionarCapitulo, capituloDaPagina, editarCapitulo, faixaDoCapitulo, removerCapitulo, validarCapitulo } from '../core/capitulos';
 import { exportarMarkdown, nomeDeArquivo } from '../core/exportar';
-import { agruparCaixasPorLinha, CORES, criarMarca, marcaNoPonto, retanguloDeArrasto, retanguloDeCaixa } from '../core/marcas';
+import { agruparCaixasPorLinha, alterarMarca, CORES, criarMarca, marcaNoPonto, removerMarca as semMarca, retanguloDeArrasto, retanguloDeCaixa } from '../core/marcas';
 import { criarNota, editarNota, ordenarNotas } from '../core/notas';
 import {
   criarPosicao,
@@ -9,7 +9,7 @@ import {
   posicaoParaRolagem,
   rolagemParaPosicao,
 } from '../core/posicao';
-import type { Capitulo, CorMarca, Livro, Marca, Nota } from '../core/tipos';
+import type { Capitulo, CorMarca, Livro, Marca, Nota, Retangulo } from '../core/tipos';
 import { abrirDocumento, fecharDocumento, pdfjs, type Documento } from '../pdf';
 import type { Repositorio } from '../store/db';
 import { avisar, baixar, dataBonita, el } from './util';
@@ -71,7 +71,7 @@ export async function telaLeitor(raiz: HTMLElement, repo: Repositorio, id: strin
     return b;
   });
   cores.append(
-    el('p', { class: 'dica' }, 'Arraste sobre a página para marcar · toque numa marca para remover'),
+    el('p', { class: 'dica' }, 'Arraste sobre a página para marcar · toque numa marca para abrir'),
     el('div', { class: 'linha' }, ...botoesCor),
     el('div', { class: 'linha' }, botAnt, botPronto, botProx),
   );
@@ -228,8 +228,18 @@ export async function telaLeitor(raiz: HTMLElement, repo: Repositorio, id: strin
   let modoMarcar = false;
 
   /* ---------- toque alterna as barras ---------- */
-  rolagem.addEventListener('click', () => {
+  rolagem.addEventListener('click', (e) => {
     if (modoMarcar || window.getSelection()?.toString().trim()) return;
+    // Toque numa marca abre a folha dela (nunca apaga). Toque fora de marca só mostra/esconde as barras.
+    const pagEl = (e.target as Element).closest<HTMLElement>('.pagina');
+    if (pagEl) {
+      const r = pagEl.getBoundingClientRect();
+      const m = marcaNoPonto(marcas, Number(pagEl.dataset.p), { x: ((e.clientX - r.left) / r.width) * 100, y: ((e.clientY - r.top) / r.height) * 100 });
+      if (m) {
+        abrirFolhaMarca({ existente: m });
+        return;
+      }
+    }
     leitor.classList.toggle('barras');
   });
 
@@ -388,7 +398,11 @@ export async function telaLeitor(raiz: HTMLElement, repo: Repositorio, id: strin
       ...marcas
         .filter((m) => m.pagina === pagina)
         .map((m) => {
-          const e = el('div', { class: 'marca', 'data-id': m.id, 'data-cor': m.cor });
+          const e = el('div', { class: 'marca', 'data-id': m.id, 'data-cor': m.cor }, el('i', { class: 'fundo' }));
+          if (m.nota) {
+            e.dataset.nota = '1';
+            e.append(el('b', { class: 'ponto', title: 'Tem nota' }));
+          }
           e.style.cssText = `left:${m.x}%;top:${m.y}%;width:${m.w}%;height:${m.h}%;--cor:${hexDa(m.cor)}`;
           return e;
         }),
@@ -409,11 +423,94 @@ export async function telaLeitor(raiz: HTMLElement, repo: Repositorio, id: strin
     leitor.classList.toggle('marcando', ligado);
     if (ligado) leitor.classList.remove('barras');
   }
-  async function guardarMarca(pagina: number, retangulo: { x: number; y: number; w: number; h: number }, trecho: string | null): Promise<void> {
-    const m = criarMarca({ livroId: id, pagina, cor: corAtual, retangulo, trecho }, total);
+  async function guardarMarca(pagina: number, retangulo: Retangulo, trecho: string | null, nota: string | null = null, cor: CorMarca = corAtual): Promise<void> {
+    const m = criarMarca({ livroId: id, pagina, cor, retangulo, trecho, nota }, total);
     await repo.salvarMarca(m);
     marcas = [...marcas, m];
     pintarMarcas(pagina);
+  }
+
+  /**
+   * Folha da marcação. Nova (fim do arrasto): cor e nota opcional; salvar sem texto vale.
+   * Existente (toque na marca): mostra página, cor e nota; salvar altera; remover só pelo botão,
+   * em dois toques (o primeiro só arma, o segundo remove).
+   */
+  function abrirFolhaMarca(alvo: { existente: Marca } | { pagina: number; retangulo: Retangulo; previa: HTMLElement }): void {
+    const existente = 'existente' in alvo ? alvo.existente : null;
+    const pagina = existente ? existente.pagina : (alvo as { pagina: number }).pagina;
+    let cor: CorMarca = existente?.cor ?? corAtual;
+    const botoes = CORES.map((c) => {
+      const b = el('button', { type: 'button', class: 'cor', 'aria-label': c.nome, 'aria-pressed': String(c.id === cor), style: `--cor:${c.hex}` });
+      b.dataset.cor = c.id;
+      b.addEventListener('click', () => {
+        cor = c.id;
+        for (const o of botoes) o.setAttribute('aria-pressed', String(o.dataset.cor === cor));
+        if ('previa' in alvo) alvo.previa.style.setProperty('--cor', c.hex);
+      });
+      return b;
+    });
+    const cap = capituloDaPagina(livro.capitulos, pagina, total);
+    const texto = el('textarea', { rows: '4', placeholder: 'Nota (opcional)', 'aria-label': 'Nota da marcação' });
+    texto.value = existente?.nota ?? '';
+    const salvarBt = el('button', { type: 'button', class: 'botao' }, 'Salvar');
+    const fecharBt = el('button', { type: 'button', class: 'botao sec' }, 'Cancelar');
+    const acoes = el('div', { class: 'acoes' });
+    let removerBt: HTMLButtonElement | null = null;
+    if (existente) {
+      removerBt = el('button', { type: 'button', class: 'botao perigo-bt' }, 'Remover marcação');
+      acoes.append(removerBt);
+    }
+    acoes.append(fecharBt, salvarBt);
+    const d = dialogo(
+      el('h2', {}, `${existente ? 'Marcação' : 'Nova marcação'} · p. ${pagina}${cap ? ' · ' + cap.titulo : ''}`),
+      el('div', { class: 'linha-cores', role: 'group', 'aria-label': 'Cor da marcação' }, ...botoes),
+      ...(existente?.trecho ? [el('blockquote', { class: 'trecho' }, existente.trecho)] : []),
+      texto,
+      acoes,
+    );
+    if ('previa' in alvo) d.addEventListener('close', () => alvo.previa.remove());
+    fecharBt.addEventListener('click', () => d.close());
+    salvarBt.addEventListener('click', async () => {
+      try {
+        if (existente) {
+          const nova = alterarMarca(existente, { cor, nota: texto.value });
+          await repo.salvarMarca(nova);
+          marcas = marcas.map((m) => (m.id === nova.id ? nova : m));
+          pintarMarcas(pagina);
+        } else if ('previa' in alvo) {
+          escolherCor(cor);
+          await guardarMarca(pagina, alvo.retangulo, null, texto.value, cor);
+        }
+        d.close();
+        avisar(existente ? 'Marcação guardada.' : 'Marcação criada.');
+      } catch (e) {
+        avisar((e as Error).message);
+      }
+    });
+    if (existente && removerBt) {
+      let armado = false;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const botao = removerBt;
+      botao.addEventListener('click', async () => {
+        if (!armado) {
+          armado = true;
+          botao.textContent = 'Toque de novo para remover';
+          botao.classList.add('armado');
+          timer = setTimeout(() => {
+            armado = false;
+            botao.textContent = 'Remover marcação';
+            botao.classList.remove('armado');
+          }, 4000);
+          return;
+        }
+        clearTimeout(timer);
+        await repo.removerMarca(existente.id);
+        marcas = semMarca(marcas, existente.id);
+        pintarMarcas(pagina);
+        d.close();
+        avisar('Marcação removida.');
+      });
+    }
   }
 
   /** Marcar a seleção de texto (PDF com camada de texto): uma marca por linha. */
@@ -480,22 +577,22 @@ export async function telaLeitor(raiz: HTMLElement, repo: Repositorio, id: strin
     if (!arrasto || e.pointerId !== arrasto.ponteiro) return;
     const { pagEl, ini, previa } = arrasto;
     arrasto = null;
-    previa.remove();
-    if (cancelado) return;
+    if (cancelado) {
+      previa.remove();
+      return;
+    }
     const p = ponto(e, pagEl);
     const pagina = Number(pagEl.dataset.p);
     const retangulo = retanguloDeArrasto(ini, { x: p.x, y: p.y }, p.w, p.h);
     if (retangulo) {
-      await guardarMarca(pagina, retangulo, null);
+      // Arrasto terminou: abre a folha (cor + nota opcional). O retângulo fica na tela até salvar ou cancelar.
+      abrirFolhaMarca({ pagina, retangulo, previa });
       return;
     }
-    // Toque sem arrastar: remove a marca que estiver sob o dedo.
+    previa.remove();
+    // Toque sem arrastar: abre a folha da marca que estiver sob o dedo; fora de marca, não faz nada.
     const alvo = marcaNoPonto(marcas, pagina, { x: (p.x / p.w) * 100, y: (p.y / p.h) * 100 });
-    if (alvo && confirm('Remover esta marcação?')) {
-      await repo.removerMarca(alvo.id);
-      marcas = marcas.filter((m) => m.id !== alvo.id);
-      pintarMarcas(pagina);
-    }
+    if (alvo) abrirFolhaMarca({ existente: alvo });
   };
   paginasEl.addEventListener('pointerup', (e) => void terminar(e, false));
   paginasEl.addEventListener('pointercancel', (e) => void terminar(e, true));

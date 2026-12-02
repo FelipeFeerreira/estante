@@ -17,13 +17,13 @@ npm run preview      # serve dist/ em http://127.0.0.1:4173
 Prova ponta a ponta (precisa do Chromium do Playwright: `npx playwright install chromium`):
 
 ```bash
-npm run build && npm run prova
+npm run prova
 ```
 
 Prova com o seu PDF real (não vai para o repositório; `*.pdf` está no `.gitignore`):
 
 ```bash
-npm run build && node scripts/prova-pdf-real.mjs /caminho/livro.pdf 100
+node scripts/prova-pdf-real.mjs /caminho/livro.pdf 100
 ```
 
 Confere que as páginas 1 e N renderizam com tinta (PDF escaneado em branco = falha) e que a capa aparece na estante.
@@ -31,7 +31,7 @@ Confere que as páginas 1 e N renderizam com tinta (PDF escaneado em branco = fa
 Marcações e faixas de capítulo (serve também com PDF escaneado):
 
 ```bash
-npm run build && node scripts/prova-marcas.mjs /caminho/livro.pdf
+node scripts/prova-marcas.mjs /caminho/livro.pdf
 ```
 
 Recursos do PDF.js (wasm do JBIG2, CMaps, fontes, perfis ICC) são copiados de `node_modules` para `public/pdfjs` por `scripts/copiar-pdfjs.mjs`, que roda sozinho antes de `dev` e `build`. Sem eles, PDF escaneado abre em branco.
@@ -46,7 +46,7 @@ Para usar no celular: `npm run build`, sirva `dist/` por HTTPS (o service worker
 - **Leitor**: páginas renderizadas sob demanda (PDF.js), só as próximas da tela ficam na memória. Largura da página = largura da tela (até 900 px), então serve em retrato e paisagem. Barras somem ao rolar; toque na página as traz de volta. Modo noite.
 - **Posição**: página + fração da página, salva ao parar de rolar e ao sair; volta no mesmo pixel ao reabrir ou ao girar o aparelho.
 - **Capítulos por faixa de páginas**: você escolhe nome, página inicial e final (validação: dentro do livro, fim não antes do começo), edita e remove depois. Capítulos do índice do PDF (2 níveis) continuam valendo e vão até o início do próximo. A tela de leitura mostra o capítulo da página atual (no topo e num selo discreto quando as barras somem).
-- **Marcação colorida** (amarelo, verde, azul, rosa, laranja): botão “Marcar” → arraste um retângulo sobre a página (funciona em PDF escaneado, sem texto); toque numa marca para remover. Com texto selecionado, “Marcar trecho” marca a seleção, uma marca por linha. O retângulo é guardado em % da página, então sobrevive a zoom e a girar o aparelho.
+- **Marcação colorida** (amarelo, verde, azul, rosa, laranja): botão “Marcar” → arraste um retângulo sobre a página (funciona em PDF escaneado, sem texto). Ao soltar, abre a folha da marcação: cor e **nota opcional** (salvar sem texto vale). Marca com nota mostra um ponto discreto. **Tocar numa marca abre a folha dela** (nunca apaga): trocar a cor, editar a nota, ou **Remover marcação** (dois toques: o primeiro só arma). O retângulo é guardado em % da página, então sobrevive a zoom e a girar o aparelho. Com texto selecionado, “Marcar trecho” marca a seleção, uma marca por linha.
 - **Notas**: por página/capítulo e, se houver texto selecionado, por trecho (guarda o trecho citado). Cada nota tem data. Editar e apagar uma nota; o livro e a posição não são tocados.
 - **Exportar**: Markdown do livro inteiro ou de um capítulo, com a faixa de cada capítulo, as notas e as marcações (cor, página e área).
 
@@ -71,20 +71,25 @@ _p. 1–10_
 
 **Marcações**
 
-- **p. 5** · cor: amarelo · área x 12%, y 18%, 73×5%
+- **p. 5** · cor: rosa · área x 12%, y 18%, 73×5%
+  > abismo   (nota da marcação, quando existir)
 ```
 
-Exemplos gerados pelas provas: [`docs/prova/exemplo-exportado.md`](docs/prova/exemplo-exportado.md) e, com marcações e faixas, [`docs/prova/marcas/exemplo-exportado.md`](docs/prova/marcas/exemplo-exportado.md).
+Exemplos gerados pelas provas: [`docs/prova/exemplo-exportado.md`](docs/prova/exemplo-exportado.md) e, com marcações, notas e faixas, [`provas/marcas-nota/exemplo-exportado.md`](provas/marcas-nota/exemplo-exportado.md) (prints a 390 px na mesma pasta).
 
 ## Estrutura
 
 | Pasta | O quê |
 |---|---|
 | `src/core` | Regras puras, sem DOM, testadas: posição, capítulos e faixas, notas, marcações, exportação |
-| `src/store` | IndexedDB (`livros`, `arquivos`, `posicoes`, `notas`, `capas`, `marcas`; esquema v3, migra de v1 e v2 sem perder nada) |
+| `src/store` | IndexedDB (`livros`, `arquivos`, `posicoes`, `notas`, `capas`, `marcas`; esquema v4, migra de v1, v2 e v3 sem perder nada; marcas antigas ganham nota vazia) |
 | `src/pdf.ts` | PDF.js: abrir, metadados, índice |
 | `src/ui` | Telas: biblioteca e leitor |
 | `scripts` | PDF de teste, ícones, prova ponta a ponta |
+
+## Build e publicação
+
+`npm run build` grava em `docs/`, a pasta que o GitHub Pages publica; `git push` de mudanças em `docs/` atualiza o site. As provas (`scripts/prova*.mjs`) constroem num diretório próprio (`prova-saida/site`) e não tocam em `docs/`.
 
 ## Fora da fase 1
 

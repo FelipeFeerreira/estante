@@ -53,5 +53,7 @@ export interface Marca extends Retangulo {
   cor: CorMarca;
   /** Texto selecionado, quando a marca nasceu de uma seleção de texto. */
   trecho: string | null;
+  /** Anotação do leitor sobre a marca (opcional). null = marca sem nota. */
+  nota: string | null;
   criadoEm: string; // ISO
 }

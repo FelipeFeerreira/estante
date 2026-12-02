@@ -47,7 +47,11 @@ function blocoDeMarca(m: Marca): string {
   const nome = CORES.find((c) => c.id === m.cor)?.id ?? m.cor;
   const area = `x ${m.x}%, y ${m.y}%, ${m.w}×${m.h}%`;
   const base = `- **p. ${m.pagina}** · cor: ${nome} · área ${area}`;
-  return m.trecho ? itemDeLista(`${base} — `, m.trecho.replace(/\n/g, ' ')) : base;
+  const linha = m.trecho ? itemDeLista(`${base} — `, m.trecho.replace(/\n/g, ' ')) : base;
+  // Nota da marcação: sub-linha em citação, uma por linha do texto. Sem nota, nada é escrito.
+  if (!m.nota) return linha;
+  const citada = m.nota.replace(/\r\n?/g, '\n').split('\n').map((l) => `  > ${l}`.trimEnd());
+  return [linha, ...citada].join('\n');
 }
 
 const faixaTexto = (ini: number, fim: number) => (ini === fim ? `p. ${ini}` : `p. ${ini}–${fim}`);

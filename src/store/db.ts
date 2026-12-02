@@ -1,4 +1,5 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
+import { normalizarMarca } from '../core/marcas';
 import type { Livro, Marca, Nota, Posicao } from '../core/tipos';
 
 interface EstanteDB extends DBSchema {
@@ -13,8 +14,8 @@ interface EstanteDB extends DBSchema {
 export type Banco = IDBPDatabase<EstanteDB>;
 
 export function abrirBanco(nome = 'estante'): Promise<Banco> {
-  return openDB<EstanteDB>(nome, 3, {
-    upgrade(db, versaoAntiga) {
+  return openDB<EstanteDB>(nome, 4, {
+    async upgrade(db, versaoAntiga, _nova, transacao) {
       // Só cria o que ainda não existe: com o banco já em v1, recriar 'livros' derruba a
       // transação (ConstraintError) e o app não abre — foi o que aconteceu em 02/12.
       if (versaoAntiga < 1) {
@@ -28,6 +29,14 @@ export function abrirBanco(nome = 'estante'): Promise<Banco> {
       if (versaoAntiga < 2) db.createObjectStore('capas');
       // v3: marcações coloridas (retângulo em % da página). Nada do que já existe é tocado.
       if (versaoAntiga < 3) db.createObjectStore('marcas', { keyPath: 'id' }).createIndex('porLivro', 'livroId');
+      // v4: toda marca ganha o campo `nota` (vazio nas que já existiam). Só acrescenta; nada é apagado.
+      if (versaoAntiga === 3) {
+        let cursor = await transacao.objectStore('marcas').openCursor();
+        while (cursor) {
+          if ((cursor.value as { nota?: unknown }).nota === undefined) await cursor.update(normalizarMarca(cursor.value));
+          cursor = await cursor.continue();
+        }
+      }
     },
   });
 }
@@ -105,7 +114,7 @@ export class Repositorio {
   }
 
   async marcas(livroId: string): Promise<Marca[]> {
-    return this.db.getAllFromIndex('marcas', 'porLivro', livroId);
+    return (await this.db.getAllFromIndex('marcas', 'porLivro', livroId)).map(normalizarMarca);
   }
 
   async notas(livroId: string): Promise<Nota[]> {

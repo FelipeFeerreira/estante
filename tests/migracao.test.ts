@@ -22,7 +22,7 @@ async function criarBancoAntigo(nome: string, versao: 1 | 2) {
   antigo.close();
 }
 
-describe('migração do banco até v3', () => {
+describe('migração do banco até v4', () => {
   for (const versao of [1, 2] as const) {
     it(`abre um banco v${versao} sem perder livro, arquivo, posição e notas; capítulos antigos seguem sem faixa; cria capas e marcas`, async () => {
       const nome = `migracao-v${versao}`;
@@ -39,7 +39,7 @@ describe('migração do banco até v3', () => {
       await repo.salvarCapa('l1', 'data:image/jpeg;base64,AAAA');
       expect((await repo.capas()).get('l1')).toBe('data:image/jpeg;base64,AAAA');
 
-      const marca = { id: 'm1', livroId: 'l1', pagina: 5, cor: 'verde' as const, x: 10, y: 20, w: 30, h: 4, trecho: null, criadoEm: ISO };
+      const marca = { id: 'm1', livroId: 'l1', pagina: 5, cor: 'verde' as const, x: 10, y: 20, w: 30, h: 4, trecho: null, nota: null, criadoEm: ISO };
       await repo.salvarMarca(marca);
       expect(await repo.marcas('l1')).toEqual([marca]);
       expect(await repo.marcas('outro')).toEqual([]);
@@ -48,4 +48,28 @@ describe('migração do banco até v3', () => {
       expect((await repo.notas('l1')).length).toBe(1);
     });
   }
+});
+
+describe('migração v3 -> v4: marcas ganham nota vazia', () => {
+  it('marca guardada sem o campo nota passa a ter nota null; o resto fica igual', async () => {
+    const nome = 'migracao-v3';
+    const antigo = await openDB(nome, 3, {
+      upgrade(db) {
+        db.createObjectStore('livros', { keyPath: 'id' });
+        db.createObjectStore('arquivos');
+        db.createObjectStore('posicoes', { keyPath: 'livroId' });
+        db.createObjectStore('notas', { keyPath: 'id' }).createIndex('porLivro', 'livroId');
+        db.createObjectStore('capas');
+        db.createObjectStore('marcas', { keyPath: 'id' }).createIndex('porLivro', 'livroId');
+      },
+    });
+    const velha = { id: 'm-velha', livroId: 'l1', pagina: 5, cor: 'azul', x: 1, y: 2, w: 30, h: 4, trecho: 'um trecho', criadoEm: ISO };
+    await antigo.put('marcas', velha);
+    await antigo.put('notas', { id: 'n1', livroId: 'l1', pagina: 5, trecho: null, texto: 'segue aqui', criadoEm: ISO, atualizadoEm: ISO });
+    antigo.close();
+
+    const repo = new Repositorio(await abrirBanco(nome));
+    expect(await repo.marcas('l1')).toEqual([{ ...velha, nota: null }]);
+    expect((await repo.notas('l1')).map((n) => n.texto)).toEqual(['segue aqui']);
+  });
 });

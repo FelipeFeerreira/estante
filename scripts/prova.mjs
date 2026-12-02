@@ -1,6 +1,6 @@
 // Prova ponta a ponta: importa 300+ páginas, salva posição, recarrega, cria 5 notas, exporta .md,
-// confere 390 px sem rolagem horizontal (retrato e paisagem). Uso: npm run build && npm run prova
-import { spawn } from 'node:child_process';
+// confere 390 px sem rolagem horizontal (retrato e paisagem). Uso: npm run prova
+import { execFileSync, spawn } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { chromium } from 'playwright';
 
@@ -11,7 +11,11 @@ await new Promise((ok, no) => {
   g.on('exit', (c) => (c === 0 ? ok() : no(new Error('gerar pdf'))));
 });
 
-const servidor = spawn('npx', ['vite', 'preview', '--host', '127.0.0.1', '--port', '4173', '--strictPort', '--bypass-lock'], { stdio: 'ignore', detached: true });
+// As provas constroem o site num diretório próprio (prova-saida/site): não tocam em docs/ (a pasta publicada).
+const SITE = 'prova-saida/site';
+execFileSync('node', ['scripts/copiar-pdfjs.mjs'], { stdio: 'ignore' });
+execFileSync('npx', ['vite', 'build', '--outDir', SITE, '--emptyOutDir'], { stdio: 'ignore' });
+const servidor = spawn('npx', ['vite', 'preview', '--host', '127.0.0.1', '--port', '4173', '--strictPort', '--bypass-lock', '--outDir', SITE], { stdio: 'ignore', detached: true });
 const URL = 'http://127.0.0.1:4173/';
 for (let i = 0; i < 50; i++) {
   try { if ((await fetch(URL)).ok) break; } catch { /* espera */ }

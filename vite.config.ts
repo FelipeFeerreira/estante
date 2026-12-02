@@ -3,7 +3,8 @@ import { VitePWA } from 'vite-plugin-pwa';
 
 export default defineConfig({
   base: './',
-  build: { target: 'es2022' },
+  // outDir: docs — o GitHub Pages publica a partir de docs/; emptyOutDir falso preserva as provas
+  build: { target: 'es2022', outDir: 'docs', emptyOutDir: false },
   plugins: [
     VitePWA({
       registerType: 'autoUpdate',

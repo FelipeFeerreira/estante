@@ -1,7 +1,7 @@
 // Prova com um PDF real (qualquer um que você tenha): importa, abre, confere que as páginas 1 e N
 // renderizam com tinta (não em branco) e que a capa apareceu na estante.
-// Uso: npm run build && node scripts/prova-pdf-real.mjs /caminho/livro.pdf [paginaN]
-import { spawn } from 'node:child_process';
+// Uso: node scripts/prova-pdf-real.mjs /caminho/livro.pdf [paginaN]
+import { execFileSync, spawn } from 'node:child_process';
 import { mkdirSync, statSync } from 'node:fs';
 import { chromium } from 'playwright';
 
@@ -11,7 +11,11 @@ if (!arquivo) throw new Error('Informe o caminho do PDF.');
 const SAIDA = 'prova-saida/real';
 mkdirSync(SAIDA, { recursive: true });
 
-const servidor = spawn('npx', ['vite', 'preview', '--host', '127.0.0.1', '--port', '4174', '--strictPort', '--bypass-lock'], { stdio: 'ignore', detached: true });
+// As provas constroem o site num diretório próprio (prova-saida/site): não tocam em docs/ (a pasta publicada).
+const SITE = 'prova-saida/site';
+execFileSync('node', ['scripts/copiar-pdfjs.mjs'], { stdio: 'ignore' });
+execFileSync('npx', ['vite', 'build', '--outDir', SITE, '--emptyOutDir'], { stdio: 'ignore' });
+const servidor = spawn('npx', ['vite', 'preview', '--host', '127.0.0.1', '--port', '4174', '--strictPort', '--bypass-lock', '--outDir', SITE], { stdio: 'ignore', detached: true });
 const URL = 'http://127.0.0.1:4174/';
 for (let i = 0; i < 50; i++) {
   try { if ((await fetch(URL)).ok) break; } catch { /* espera */ }
