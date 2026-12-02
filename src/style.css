@@ -1,0 +1,85 @@
+:root {
+  --fundo: #14110f;
+  --painel: #1f1a16;
+  --borda: #3a322b;
+  --texto: #f1e9df;
+  --suave: #a89b8c;
+  --acento: #e8b04a;
+  --perigo: #e0765c;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--fundo); color: var(--texto); font: 16px/1.45 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; overflow-x: hidden; }
+#app { height: 100%; }
+.oculto { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+button, input, textarea { font: inherit; color: inherit; }
+a { color: inherit; }
+
+/* biblioteca */
+.biblioteca { max-width: 640px; margin: 0 auto; padding: 24px 16px calc(32px + env(safe-area-inset-bottom)); }
+.biblioteca h1 { font-size: 1.6rem; margin: 0 0 16px; letter-spacing: .02em; }
+.vazio { color: var(--suave); }
+.livros { list-style: none; margin: 0 0 20px; padding: 0; display: grid; gap: 10px; }
+.livro { display: grid; gap: 2px; padding: 14px; border: 1px solid var(--borda); background: var(--painel); border-radius: 12px; text-decoration: none; }
+.livro strong { overflow-wrap: anywhere; }
+.autor, .prog { color: var(--suave); font-size: .9rem; }
+.barra-prog { display: block; height: 4px; background: var(--borda); border-radius: 2px; margin-top: 8px; overflow: hidden; }
+.barra-prog i { display: block; height: 100%; background: var(--acento); }
+.botao { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 18px; background: var(--acento); color: #1b1408; border: 0; border-radius: 10px; font-weight: 600; cursor: pointer; text-decoration: none; }
+.botao.grande { width: 100%; min-height: 52px; }
+.botao.sec { background: transparent; color: var(--texto); border: 1px solid var(--borda); }
+.botao:disabled { opacity: .4; }
+.estado { color: var(--suave); min-height: 1.4em; }
+.link { background: none; border: 0; padding: 8px 6px; color: var(--acento); cursor: pointer; text-decoration: underline; }
+.link.perigo { color: var(--perigo); }
+
+/* leitor */
+.leitor { position: fixed; inset: 0; display: flex; flex-direction: column; }
+.rolagem { flex: 1; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; background: #0c0a09; }
+.paginas { margin: 0 auto; display: flex; flex-direction: column; gap: 8px; position: relative; }
+.pagina { position: relative; background: #fff; flex: none; overflow: hidden; }
+.pagina canvas { display: block; }
+.leitor.noite .pagina { background: #111; }
+.leitor.noite .pagina canvas { filter: invert(.9) hue-rotate(180deg); }
+.textLayer { position: absolute; inset: 0; overflow: clip; opacity: 1; line-height: 1; text-size-adjust: none; forced-color-adjust: none; transform-origin: 0 0; z-index: 1; }
+.textLayer :is(span, br) { color: transparent; position: absolute; white-space: pre; cursor: text; transform-origin: 0 0; }
+.textLayer ::selection { background: rgba(232, 176, 74, .45); }
+.barra { position: absolute; left: 0; right: 0; z-index: 5; display: flex; align-items: center; gap: 10px; padding: 8px max(12px, env(safe-area-inset-left)); background: rgba(20, 17, 15, .94); backdrop-filter: blur(6px); transition: transform .2s, opacity .2s; }
+.barra.topo { top: 0; padding-top: max(8px, env(safe-area-inset-top)); }
+.barra.base { bottom: 0; justify-content: space-around; padding-bottom: max(8px, env(safe-area-inset-bottom)); }
+.leitor:not(.barras) .barra.topo { transform: translateY(-100%); opacity: 0; pointer-events: none; }
+.leitor:not(.barras) .barra.base { transform: translateY(100%); opacity: 0; pointer-events: none; }
+.voltar { font-size: 1.4rem; text-decoration: none; padding: 4px 10px; }
+.titulo { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .95rem; }
+.rotulo { color: var(--suave); font-size: .85rem; white-space: nowrap; }
+.barra.base button { flex: 1; min-height: 44px; background: transparent; border: 1px solid var(--borda); border-radius: 10px; cursor: pointer; }
+.barra.base button.principal { background: var(--acento); color: #1b1408; border-color: var(--acento); font-weight: 600; }
+
+/* folhas (dialog) */
+.folha { margin: auto 0 0; width: 100%; max-width: 640px; max-height: 88dvh; border: 1px solid var(--borda); border-radius: 16px 16px 0 0; background: var(--painel); color: var(--texto); padding: 16px 16px calc(16px + env(safe-area-inset-bottom)); overflow-y: auto; left: 50%; transform: translateX(-50%); position: fixed; bottom: 0; }
+.folha::backdrop { background: rgba(0, 0, 0, .55); }
+.folha h2 { font-size: 1.05rem; margin: 0 0 12px; }
+.folha h3 { font-size: .9rem; color: var(--acento); margin: 16px 0 6px; }
+.folha textarea, .folha input[type=text] { width: 100%; background: var(--fundo); border: 1px solid var(--borda); border-radius: 10px; padding: 10px; }
+.acoes { display: flex; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
+.acoes .botao { flex: 1; min-width: 140px; }
+.trecho { margin: 0 0 10px; padding: 6px 10px; border-left: 3px solid var(--acento); color: var(--suave); font-size: .9rem; overflow-wrap: anywhere; }
+.caixa-trecho { display: flex; align-items: flex-start; gap: 6px; }
+.caixa-trecho .trecho { flex: 1; }
+.nota { padding: 10px 0; border-bottom: 1px solid var(--borda); }
+.nota p { margin: 4px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.nota .meta { color: var(--suave); font-size: .8rem; }
+.acoes-nota { display: flex; gap: 4px; }
+.capitulos { list-style: none; margin: 0; padding: 0; }
+.capitulos li { display: flex; align-items: center; }
+.cap { flex: 1; display: flex; justify-content: space-between; gap: 8px; text-align: left; padding: 12px 6px; background: none; border: 0; border-bottom: 1px solid var(--borda); cursor: pointer; }
+.cap small { color: var(--suave); }
+.marcar { display: grid; gap: 8px; margin-top: 12px; }
+.aviso { position: fixed; left: 50%; bottom: calc(80px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: var(--acento); color: #1b1408; padding: 10px 16px; border-radius: 10px; z-index: 20; max-width: 90vw; }
+
+@media (orientation: landscape) and (max-height: 480px) {
+  .barra { padding-top: 4px; padding-bottom: 4px; }
+  .barra.base button { min-height: 36px; }
+  .folha { max-height: 94dvh; max-width: 720px; }
+}
+.caixa-trecho[hidden] { display: none; }

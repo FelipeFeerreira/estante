@@ -1,0 +1,28 @@
+{
+  "name": "estante",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Leitor e caderno de anotações de PDF, local-first, instalável (PWA).",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host 127.0.0.1 --port 4173",
+    "test": "vitest run",
+    "pdf-teste": "node scripts/gerar-pdf-teste.mjs",
+    "prova": "node scripts/prova.mjs"
+  },
+  "dependencies": {
+    "idb": "^8.0.4",
+    "pdfjs-dist": "^6.5.438"
+  },
+  "devDependencies": {
+    "@types/node": "*",
+    "fake-indexeddb": "*",
+    "playwright": "*",
+    "typescript": "*",
+    "vite": "*",
+    "vite-plugin-pwa": "*",
+    "vitest": "*"
+  }
+}
