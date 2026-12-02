@@ -12,6 +12,7 @@ import {
 import type { Capitulo, CorMarca, Livro, Marca, Nota, Retangulo } from '../core/tipos';
 import { abrirDocumento, fecharDocumento, pdfjs, type Documento } from '../pdf';
 import type { Repositorio } from '../store/db';
+import type { Controlador } from '../sync/controlador';
 import { telaAnexar } from './anexar';
 import { avisar, baixar, dataBonita, el } from './util';
 
@@ -34,12 +35,12 @@ function dialogo(...filhos: Node[]): HTMLDialogElement {
   return d;
 }
 
-export async function telaLeitor(raiz: HTMLElement, repo: Repositorio, id: string): Promise<() => void> {
+export async function telaLeitor(raiz: HTMLElement, repo: Repositorio, id: string, sync?: Controlador): Promise<() => void> {
   raiz.replaceChildren();
   const achado = await repo.livro(id);
   const dados = achado ? await repo.arquivo(id) : undefined;
   if (achado && !dados) {
-    telaAnexar(raiz, repo, achado);
+    telaAnexar(raiz, repo, achado, sync);
     return () => {};
   }
   if (!achado || !dados) {
@@ -688,9 +689,26 @@ export async function telaLeitor(raiz: HTMLElement, repo: Repositorio, id: strin
   });
 
   /* ---------- início ---------- */
+  const salva = await repo.posicao(id);
+  // Páginas de alturas diferentes (livro escaneado): mede as páginas até a posição salva ANTES de posicionar,
+  // para abrir exatamente no ponto salvo (e igual em qualquer aparelho), sem depender de correção depois.
+  if (salva && salva.pagina > 1) {
+    const ate = Math.min(total, salva.pagina);
+    for (let ini = 1; ini <= ate; ini += 16) {
+      await Promise.all(
+        Array.from({ length: Math.min(16, ate - ini + 1) }, async (_, k) => {
+          try {
+            const v = (await doc.getPage(ini + k)).getViewport({ scale: 1 });
+            razoes[ini + k - 1] = v.height / v.width;
+          } catch {
+            /* mantém a razão estimada */
+          }
+        }),
+      );
+    }
+  }
   layout();
   larguraAnterior = rolagem.clientWidth;
-  const salva = await repo.posicao(id);
   irPara(salva ?? { pagina: 1, deslocamento: 0 });
   atualizarRotulo();
   divs.forEach((d) => observador.observe(d));

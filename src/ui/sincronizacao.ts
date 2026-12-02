@@ -1,69 +1,139 @@
+import { ErroSync } from '../sync/cliente';
 import { gravarConfig, limparConfig, validarUrl } from '../sync/config';
 import type { Controlador } from '../sync/controlador';
+import { MotorGitHub } from '../sync/github';
 import { avisar, el, folha, haQuanto } from './util';
 
-/** Folha de configuração da sincronização: endereço do servidor, token, estado e o que sincroniza. */
+/**
+ * Ajustes → Sincronização.
+ * Caminho principal: "código de sincronização" (token do GitHub) que liga a Estante a um repositório PRIVADO seu.
+ * Servidor próprio (Postgres) fica em "Avançado", desligado por padrão.
+ */
 export function abrirSincronizacao(ctl: Controlador): void {
-  const url = el('input', { type: 'url', inputmode: 'url', placeholder: 'https://seu-servidor.exemplo', autocomplete: 'off', 'aria-label': 'Endereço do servidor' });
-  const token = el('input', { type: 'password', placeholder: 'Token do servidor', autocomplete: 'off', 'aria-label': 'Token do servidor' });
-  url.value = ctl.configAtual?.url ?? '';
-  token.value = ctl.configAtual?.token ?? '';
-  const status = el('p', { class: 'estado-sync', role: 'status' });
+  const codigo = el('input', { type: 'password', placeholder: 'Cole o código de sincronização', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', 'aria-label': 'Código de sincronização', id: 'codigo-sync' });
   const erro = el('p', { class: 'erro', role: 'alert' });
+  const status = el('p', { class: 'estado-sync', role: 'status', id: 'sync-status' });
+  const avisos = el('ul', { class: 'avisos-sync' });
+  const corpo = el('div', { class: 'sync-corpo' });
 
   const pintar = () => {
     const e = ctl.estado;
+    const c = ctl.configAtual;
     const quando = e.ultima ? ` Última vez: ${haQuanto(e.ultima)}.` : '';
     const pend = e.pendentes > 0 ? ` ${e.pendentes} mudança(s) esperando envio.` : '';
-    status.textContent = `${e.mensagem}${e.fase === 'desligada' ? '' : quando}${e.fase === 'desligada' ? '' : pend}`;
+    const nome = c?.tipo === 'github' ? `Conectado ao repositório privado ${c.repo}. ` : c?.tipo === 'servidor' ? 'Conectado ao servidor próprio. ' : '';
+    status.textContent = e.fase === 'desligada' ? e.mensagem : e.fase === 'erro' ? `Erro: ${e.mensagem}${pend}` : `${nome}${e.mensagem}${quando}${pend}`;
     status.dataset.fase = e.fase;
+    avisos.replaceChildren(...e.avisos.map((a) => el('li', {}, a)));
   };
-  pintar();
   const aoEstado = () => pintar();
   ctl.addEventListener('estado', aoEstado);
 
-  const salvar = el('button', { type: 'button', class: 'botao' }, 'Salvar e sincronizar');
-  const agora = el('button', { type: 'button', class: 'botao sec' }, 'Sincronizar agora');
-  const desligar = el('button', { type: 'button', class: 'link perigo' }, 'Desligar neste aparelho');
-  const fechar = el('button', { type: 'button', class: 'link' }, 'fechar');
+  const montar = () => {
+    corpo.replaceChildren();
+    const c = ctl.configAtual;
+    if (c) {
+      const agora = el('button', { type: 'button', class: 'botao sec', id: 'sync-agora' }, 'Sincronizar agora');
+      const desconectar = el('button', { type: 'button', class: 'link perigo', id: 'sync-desconectar' }, 'Desconectar e apagar o código deste aparelho');
+      agora.addEventListener('click', () => void ctl.agora());
+      desconectar.addEventListener('click', async () => {
+        if (!confirm('Desconectar? O código será apagado deste aparelho. Seus livros e anotações continuam aqui; no repositório também.')) return;
+        limparConfig();
+        await ctl.configurar(null);
+        codigo.value = '';
+        avisar('Desconectado. O código foi apagado deste aparelho.');
+        montar();
+        pintar();
+      });
+      corpo.append(el('div', { class: 'acoes' }, agora), desconectar);
+      return;
+    }
+    const conectar = el('button', { type: 'button', class: 'botao', id: 'sync-conectar' }, 'Conectar');
+    conectar.addEventListener('click', async () => {
+      erro.textContent = '';
+      const t = codigo.value.trim();
+      if (t.length < 20 || /\s/.test(t)) {
+        erro.textContent = 'Cole o código inteiro, sem espaços (ele começa com github_pat_).';
+        return;
+      }
+      conectar.disabled = true;
+      erro.textContent = 'Conferindo o código e o repositório…';
+      try {
+        const cfg = await MotorGitHub.conectar(t, { repo: repoCampo.value, ramo: ramoCampo.value.trim() || undefined, perfil: perfilCampo.value.trim() || undefined });
+        gravarConfig(cfg);
+        codigo.value = '';
+        erro.textContent = '';
+        await ctl.configurar(cfg);
+        montar();
+        pintar();
+        void ctl.agora();
+      } catch (e) {
+        erro.textContent = e instanceof ErroSync ? e.message : 'Não consegui conectar.';
+      } finally {
+        conectar.disabled = false;
+      }
+    });
 
+    const repoCampo = el('input', { type: 'text', placeholder: 'dono/estante-biblioteca (opcional)', autocomplete: 'off', 'aria-label': 'Repositório' });
+    const ramoCampo = el('input', { type: 'text', placeholder: 'ramo (opcional)', autocomplete: 'off', 'aria-label': 'Ramo' });
+    const perfilCampo = el('input', { type: 'text', placeholder: 'perfil: principal', autocomplete: 'off', 'aria-label': 'Perfil' });
+    // servidor próprio (Postgres): desligado por padrão
+    const url = el('input', { type: 'url', placeholder: 'https://seu-servidor.exemplo', autocomplete: 'off', 'aria-label': 'Endereço do servidor' });
+    const tokenServidor = el('input', { type: 'password', placeholder: 'Token do servidor', autocomplete: 'off', 'aria-label': 'Token do servidor' });
+    const usarServidor = el('button', { type: 'button', class: 'botao sec' }, 'Usar servidor próprio');
+    usarServidor.addEventListener('click', async () => {
+      erro.textContent = '';
+      const v = validarUrl(url.value, location.protocol === 'https:');
+      if (!v.ok) {
+        erro.textContent = v.erro;
+        return;
+      }
+      if (tokenServidor.value.trim().length < 8) {
+        erro.textContent = 'Informe o token do servidor.';
+        return;
+      }
+      const cfg = { tipo: 'servidor' as const, url: v.url, token: tokenServidor.value.trim() };
+      gravarConfig(cfg);
+      await ctl.configurar(cfg);
+      montar();
+      pintar();
+      void ctl.agora();
+    });
+
+    corpo.append(
+      el('details', { class: 'passos' }, el('summary', {}, 'Como criar o código'), el('ol', {},
+        el('li', {}, 'No GitHub, crie um repositório PRIVADO chamado estante-biblioteca.'),
+        el('li', {}, 'Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token.'),
+        el('li', {}, 'Em "Repository access", escolha só o repositório estante-biblioteca.'),
+        el('li', {}, 'Em "Repository permissions", ponha Contents: Read and write.'),
+        el('li', {}, 'Gere, copie e cole aqui. O GitHub mostra o código uma única vez.'),
+      )),
+      codigo,
+      el('div', { class: 'acoes' }, conectar),
+      el('details', { class: 'avancado' },
+        el('summary', {}, 'Avançado'),
+        el('p', { class: 'explica' }, 'Outro repositório, ramo ou perfil (deixe em branco para o padrão).'),
+        repoCampo, ramoCampo, perfilCampo,
+        el('h3', {}, 'Servidor próprio (Postgres)'),
+        el('p', { class: 'explica' }, 'Opção para quem roda o servidor da pasta servidor/. Não guarda PDFs.'),
+        url, tokenServidor, usarServidor,
+      ),
+    );
+  };
+  montar();
+  pintar();
+
+  const fechar = el('button', { type: 'button', class: 'link' }, 'fechar');
   const d = folha(
-    el('h2', {}, 'Sincronização'),
-    el('p', { class: 'explica' }, 'Sincroniza lista de livros, posição de leitura, capítulos, notas e marcações entre seus aparelhos, pelo seu próprio servidor.'),
-    el('p', { class: 'explica aviso-pdf' }, 'O arquivo PDF não é sincronizado: ele fica no aparelho onde você o adicionou. No outro aparelho, a estante mostra o livro e você anexa o mesmo PDF.'),
-    url,
-    token,
+    el('h2', {}, 'Ajustes · Sincronização'),
+    el('p', { class: 'explica' }, 'Opcional. Sem código, a Estante funciona 100% neste aparelho, sem internet. Com o código, seus livros (PDF incluído), posição, capítulos, notas e marcações ficam num repositório privado do seu GitHub e aparecem em qualquer aparelho.'),
+    el('p', { class: 'explica aviso-pdf' }, 'O código fica só neste aparelho (nunca no endereço, no site publicado ou em log). PDFs acima de 90 MB não são enviados. Só envie livros que você tem direito de guardar.'),
+    corpo,
     erro,
     status,
-    el('div', { class: 'acoes' }, agora, salvar),
-    desligar,
+    avisos,
     fechar,
   );
   d.addEventListener('close', () => ctl.removeEventListener('estado', aoEstado));
   fechar.addEventListener('click', () => d.close());
-
-  salvar.addEventListener('click', async () => {
-    erro.textContent = '';
-    const v = validarUrl(url.value, location.protocol === 'https:');
-    if (!v.ok) {
-      erro.textContent = v.erro;
-      return;
-    }
-    if (token.value.trim().length < 8) {
-      erro.textContent = 'Informe o token do servidor.';
-      return;
-    }
-    gravarConfig({ url: v.url, token: token.value.trim() });
-    ctl.configurar({ url: v.url, token: token.value.trim() });
-    await ctl.agora();
-  });
-  agora.addEventListener('click', () => void ctl.agora());
-  desligar.addEventListener('click', () => {
-    if (!confirm('Desligar a sincronização neste aparelho? Seus dados continuam guardados aqui; apenas deixam de ser enviados.')) return;
-    limparConfig();
-    ctl.configurar(null);
-    url.value = '';
-    token.value = '';
-    avisar('Sincronização desligada neste aparelho.');
-  });
 }

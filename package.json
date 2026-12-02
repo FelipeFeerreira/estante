@@ -11,7 +11,8 @@
     "test": "vitest run",
     "pdf-teste": "node scripts/gerar-pdf-teste.mjs",
     "prova": "node scripts/prova.mjs",
-    "prova:sync": "node scripts/prova-sync.mjs",
+    "prova:sync": "node scripts/prova-github.mjs",
+    "prova:sync-servidor": "node scripts/prova-sync-servidor.mjs",
     "copiar-pdfjs": "node scripts/copiar-pdfjs.mjs",
     "predev": "node scripts/copiar-pdfjs.mjs",
     "prebuild": "node scripts/copiar-pdfjs.mjs"

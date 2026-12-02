@@ -16,7 +16,7 @@ export interface Transporte {
   enviar(pedido: PedidoSync): Promise<RespostaSync>;
 }
 
-export type TipoErroSync = 'rede' | 'nao-autorizado' | 'servidor' | 'resposta';
+export type TipoErroSync = 'rede' | 'nao-autorizado' | 'servidor' | 'resposta' | 'repositorio' | 'permissao' | 'limite' | 'grande' | 'conflito';
 export class ErroSync extends Error {
   constructor(
     readonly tipo: TipoErroSync,

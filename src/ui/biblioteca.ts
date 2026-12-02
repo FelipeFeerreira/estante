@@ -88,7 +88,7 @@ export async function telaBiblioteca(raiz: HTMLElement, repo: Repositorio, sync?
             'div',
             { class: 'moldura' },
             cartao,
-            ...(semArquivo ? [el('span', { class: 'etiqueta-pdf' }, 'PDF só em outro aparelho')] : []),
+            ...(semArquivo ? [el('span', { class: 'etiqueta-pdf' }, 'PDF ainda não baixado')] : []),
             ...(pct > 0 ? [el('div', { class: 'progresso-cartao' }, el('i', { style: `width:${pct}%` }))] : []),
           ),
           el('div', { class: 'legenda' }, el('strong', {}, l.titulo), el('span', {}, detalhe)),
@@ -104,7 +104,7 @@ export async function telaBiblioteca(raiz: HTMLElement, repo: Repositorio, sync?
     const pintar = () => {
       const e = sync.estado;
       b.dataset.fase = e.fase;
-      b.textContent = e.fase === 'desligada' ? '⇅ Sincronizar' : e.fase === 'sincronizando' ? '⇅ Sincronizando…' : e.fase === 'erro' ? '⇅ Offline' : e.pendentes > 0 ? `⇅ ${e.pendentes} a enviar` : '⇅ Em dia';
+      b.textContent = e.fase === 'desligada' ? '⇅ Conectar' : e.fase === 'sincronizando' ? '⇅ Sincronizando…' : e.fase === 'erro' ? '⇅ Offline' : e.pendentes > 0 ? `⇅ ${e.pendentes} a enviar` : '⇅ Em dia';
     };
     pintar();
     sync.addEventListener('estado', pintar);
@@ -119,12 +119,12 @@ export async function telaBiblioteca(raiz: HTMLElement, repo: Repositorio, sync?
       { class: 'biblioteca' },
       el('header', { class: 'topo' }, el('h1', {}, 'Estante'), el('span', { class: 'contagem' }, `${livros.length} livro${livros.length === 1 ? '' : 's'}`), ...(botaoSync ? [botaoSync] : [])),
       ...(livros.length === 0
-        ? [el('p', { class: 'vazio' }, 'Sua estante está vazia. Adicione um PDF seu: ele fica só neste aparelho.')]
+        ? [el('p', { class: 'vazio' }, 'Sua estante está vazia. Adicione um PDF seu: ele fica neste aparelho (e no seu repositório privado, se você conectar a sincronização).')]
         : []),
       grade,
       entrada,
       estado,
-      el('p', { class: 'rodape-nota' }, 'Os PDFs ficam no seu aparelho; nunca são enviados. A sincronização (opcional) leva só lista, posição, notas e marcações ao seu próprio servidor.'),
+      el('p', { class: 'rodape-nota' }, 'Tudo fica neste aparelho. Se você conectar a sincronização (opcional), livros, posição, notas e marcações vão para um repositório privado do seu GitHub.'),
     ),
   );
   return () => parar.forEach((f) => f());

@@ -15,7 +15,7 @@ async function rotear(repo: Repositorio, sync: Controlador): Promise<void> {
   limpar = () => {};
   const m = location.hash.match(/^#\/livro\/(.+)$/);
   if (m?.[1]) {
-    const fim = await telaLeitor(raiz, repo, decodeURIComponent(m[1]));
+    const fim = await telaLeitor(raiz, repo, decodeURIComponent(m[1]), sync);
     if (minha !== geracao) fim();
     else limpar = fim;
   } else {

@@ -86,34 +86,32 @@ Exemplos gerados pelas provas: [`docs/prova/exemplo-exportado.md`](docs/prova/ex
 | `src/pdf.ts` | PDF.js: abrir, metadados, índice |
 | `src/core/sync.ts` | Núcleo puro da sincronização: relógio, versão por campo, `mesclar` (testado) |
 | `src/sync` | Cliente (lotes, cursor), configuração local, controlador automático |
-| `servidor/` | API Node + Postgres 16 em Docker (`docker-compose.yml`, `.env.example`) |
+| `src/sync/github.ts` | Cliente da API de conteúdos do GitHub: estado, PDFs, erros legíveis |
+| `servidor/` | Opção avançada: API Node + Postgres 16 em Docker (`docker-compose.yml`, `.env.example`) |
 | `src/ui` | Telas: biblioteca, leitor, anexar PDF, folha de sincronização |
 | `scripts` | PDF de teste, ícones, prova ponta a ponta |
 
-## Sincronização (fase 2, opcional)
+## Sincronização (fase 2, opcional): repositório GitHub PRIVADO
 
-Sincroniza **lista de livros, posição de leitura, capítulos, notas e marcações** entre aparelhos, pelo **seu** Postgres em Docker. **O arquivo PDF não é sincronizado**: fica no aparelho onde foi adicionado; no outro, a estante mostra o livro com a etiqueta "PDF só em outro aparelho" e você anexa o mesmo PDF (o app confere o número de páginas).
+Sem código, a Estante funciona 100% neste aparelho, sem internet. Com o **código de sincronização** (um token fine-grained do GitHub, colado uma vez por aparelho em ⇅ → Ajustes), seus **PDFs, lista de livros, posição, capítulos, notas e marcações** vão para um repositório **privado** seu, `estante-biblioteca`, e aparecem em qualquer aparelho. O repositório público do site (Pages) só tem o código do app: **nenhum livro**.
 
-Conflito: vale a escrita mais recente **por campo** (relógio lógico híbrido; empate decidido pelo id do aparelho), então duas posições divergentes sempre convergem para a mesma. Remoções viajam como marca de exclusão; histórico não se perde.
-
-```bash
-cd servidor
-cp .env.example .env        # troque POSTGRES_PASSWORD e ESTANTE_TOKEN (openssl rand -hex 32); .env não vai ao git
-docker compose up -d --build
-curl http://127.0.0.1:8787/saude
-```
-
-| Item | Valor |
+| No repositório privado | Conteúdo |
 |---|---|
-| API | `ESTANTE_BIND:ESTANTE_PORTA` (padrão `127.0.0.1:8787`; no Wi-Fi de casa use o IP da máquina) |
-| Postgres | sem porta publicada; só a API o alcança pela rede interna do compose |
-| Autenticação | `Authorization: Bearer <ESTANTE_TOKEN>` (≥ 24 caracteres); sem token ou errado = 401; 20 falhas/min por IP = 429 |
-| CORS | só as origens em `ORIGENS` |
-| No app | Estante → botão ⇅ → endereço do servidor + token |
+| `livros/<id>/livro.pdf` | o PDF (acima de 90 MB não é enviado: o app avisa) |
+| `livros/<id>/meta.json` | título, páginas, tamanho, sha256 (o download é conferido contra ele) |
+| `estado/<perfil>.json` | posição, capítulos, notas, marcações com nota (perfil padrão `principal`) |
 
-**Fora de casa** o app publicado (https) só fala com servidor https (o navegador bloqueia http). Opções gratuitas: Tailscale Funnel ou Cloudflare Tunnel apontando para a porta da API (exige conta gratuita e autorização do dono). Alternativa paga: VPS.
+**Como criar o código (único passo manual):** GitHub → crie o repositório privado `estante-biblioteca` → Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token → *Repository access*: só `estante-biblioteca` → *Permissions → Contents: Read and write* → gerar, copiar e colar no app (o GitHub mostra uma única vez). Em outro aparelho, cole o mesmo código.
 
-Prova com dois perfis de navegador e Postgres descartável: `npm run prova:sync` (imagens em `provas/sync/`).
+- Conflito: vale a escrita mais recente **por campo** (relógio híbrido; empate pelo id do aparelho). Duas posições divergentes sempre convergem. Gravação simultânea (409/422 do GitHub) é relida, mesclada e reenviada.
+- O livro novo aparece no outro aparelho em segundos; o PDF só é baixado quando você abre o livro (uma vez, conferido por hash).
+- O app recusa conectar a um repositório **público** e confere de novo antes de subir qualquer PDF.
+- O código fica só em `localStorage` deste aparelho: nunca em URL, HTML, log ou no repositório. *Desconectar* apaga o código; os dados locais ficam.
+- Erros mostram o motivo (código inválido/expirado, sem rede, sem permissão, limite de uso, repositório inacessível, PDF > 90 MB) e não travam o app.
+- Avançado (padrão desligado): outro repositório/ramo/perfil e **servidor próprio com Postgres em Docker** (`servidor/`, ver `servidor/docker-compose.yml`; não guarda PDFs).
+- Só envie livros que você tem direito de guardar. Repositório GitHub tem limite recomendado de ~1 GB.
+
+Provas: `npm run prova:sync -- <livro.pdf>` (dois perfis Playwright contra um **ramo descartável** do repositório privado, apagado no fim; o token do `gh` fica só no processo Node, o app recebe um código falso) e `npm run prova:sync-servidor` (Postgres descartável). Logs e imagens em `provas/github/`.
 
 ## Build e publicação
 

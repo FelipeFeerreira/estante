@@ -10,3 +10,9 @@
 8. **Fora desta fase:** sincronizar o PDF em si (exige armazenar arquivos no servidor), várias contas, edição simultânea em tempo real, apagar livro.
 9. **Provas:** testes do núcleo (duas posições divergentes, campos independentes, remoção), do cliente (dois bancos + servidor em memória), da migração v4→v5 e do servidor HTTP (401, CORS, validação); e `npm run prova:sync`, que sobe um Postgres **descartável** em Docker e faz dois perfis de navegador trocarem progresso, marcação e nota.
 10. **Limites conhecidos:** o relógio de cada aparelho decide “quem foi por último”; relógio muito errado pode fazer uma edição antiga vencer (o app avança o próprio relógio ao receber dados mais novos, o que limita o estrago).
+
+## Revisão (02/12, pedido do Felipe): GitHub privado em vez de servidor próprio
+- Caminho padrão: repositório privado `<conta>/estante-biblioteca` (`livros/<id>/livro.pdf`, `meta.json`, `estado/<perfil>.json`), acessado com um token fine-grained colado uma vez por aparelho.
+- O mesmo núcleo de merge por campo (`src/core/sync.ts`); o "servidor" agora é um arquivo no GitHub com escrita otimista (sha) e novo envio em caso de conflito.
+- O servidor Postgres continua no código, desligado por padrão (Avançado).
+- PDF nunca vai ao repositório público; acima de 90 MB não sobe; repositório público é recusado.

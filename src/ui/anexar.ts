@@ -1,41 +1,88 @@
 import type { Livro } from '../core/tipos';
 import { abrirDocumento, capaDoPdf, fecharDocumento } from '../pdf';
 import type { Repositorio } from '../store/db';
+import { ErroSync } from '../sync/cliente';
+import type { Controlador } from '../sync/controlador';
 import { avisar, el } from './util';
 
+/** Confere o PDF (mesmo número de páginas), guarda neste aparelho e gera a capa. Lança Error com mensagem legível. */
+export async function guardarPdf(repo: Repositorio, livro: Livro, buf: ArrayBuffer): Promise<void> {
+  const doc = await abrirDocumento(buf);
+  const paginas = doc.numPages;
+  if (paginas !== livro.paginas) {
+    await fecharDocumento(doc);
+    throw new Error(`Este PDF tem ${paginas} páginas e o livro tem ${livro.paginas}. Escolha o mesmo arquivo que você usou no outro aparelho.`);
+  }
+  const capa = await capaDoPdf(doc);
+  await fecharDocumento(doc);
+  await repo.anexarArquivo(livro.id, buf);
+  if (capa) await repo.salvarCapa(livro.id, capa);
+}
+
+const mb = (n: number) => (n / 1048576).toFixed(1);
+
 /**
- * Tela de um livro que veio de outro aparelho e ainda não tem o PDF aqui.
- * A estante sincroniza título, posição, capítulos, notas e marcações; o arquivo PDF não.
+ * Livro que veio de outro aparelho e ainda não tem o PDF aqui.
+ * Com a sincronização pelo GitHub ligada, baixa o PDF do repositório privado (uma vez) e abre na posição.
+ * Se não der (ou sem GitHub), dá para escolher o mesmo PDF à mão.
  */
-export function telaAnexar(raiz: HTMLElement, repo: Repositorio, livro: Livro): void {
+export function telaAnexar(raiz: HTMLElement, repo: Repositorio, livro: Livro, sync?: Controlador): void {
   raiz.replaceChildren();
   const entrada = el('input', { type: 'file', accept: 'application/pdf,.pdf', class: 'oculto', id: 'anexo' });
   const erro = el('p', { class: 'erro', role: 'alert' });
+  const estado = el('p', { class: 'estado', role: 'status', id: 'baixar-estado' });
+  const barra = el('progress', { max: '100', value: '0', hidden: '' });
+  const tentar = el('button', { type: 'button', class: 'botao', id: 'baixar-tentar', hidden: '' }, 'Tentar de novo');
+
+  const concluir = () => {
+    avisar('PDF pronto. Abrindo na sua posição.');
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+  };
+
   entrada.addEventListener('change', async () => {
     const arquivo = entrada.files?.[0];
     if (!arquivo) return;
     erro.textContent = 'Conferindo o PDF…';
     try {
-      const buf = await arquivo.arrayBuffer();
-      const doc = await abrirDocumento(buf);
-      const paginas = doc.numPages;
-      if (paginas !== livro.paginas) {
-        await fecharDocumento(doc);
-        erro.textContent = `Este PDF tem ${paginas} páginas e o livro tem ${livro.paginas}. Escolha o mesmo arquivo que você usou no outro aparelho.`;
-        entrada.value = '';
-        return;
-      }
-      const capa = await capaDoPdf(doc);
-      await fecharDocumento(doc);
-      await repo.anexarArquivo(livro.id, buf);
-      if (capa) await repo.salvarCapa(livro.id, capa);
-      avisar('PDF anexado. Abrindo na sua posição.');
-      window.dispatchEvent(new HashChangeEvent('hashchange'));
+      await guardarPdf(repo, livro, await arquivo.arrayBuffer());
+      concluir();
     } catch (e) {
-      erro.textContent = 'Não consegui abrir esse PDF.';
-      console.error(e);
+      erro.textContent = e instanceof Error && !(e instanceof ErroSync) && /páginas/.test(e.message) ? e.message : 'Não consegui abrir esse PDF.';
+      entrada.value = '';
     }
   });
+
+  let baixando = false;
+  const baixar = async () => {
+    if (!sync?.temDownload || baixando) return;
+    baixando = true;
+    tentar.hidden = true;
+    erro.textContent = '';
+    estado.textContent = 'Procurando o PDF no seu repositório privado…';
+    barra.hidden = false;
+    try {
+      const buf = await sync.baixarPdf(livro.id, (lidos, total) => {
+        barra.value = (lidos / total) * 100;
+        estado.textContent = `Baixando ${mb(lidos)} de ${mb(total)} MB…`;
+      });
+      estado.textContent = 'Conferindo o PDF…';
+      await guardarPdf(repo, livro, buf);
+      concluir();
+    } catch (e) {
+      barra.hidden = true;
+      estado.textContent = '';
+      erro.textContent = e instanceof Error ? e.message : 'Não consegui baixar o PDF.';
+      tentar.hidden = false;
+    } finally {
+      baixando = false;
+    }
+  };
+  tentar.addEventListener('click', () => void baixar());
+
+  const explicacao = sync?.temDownload
+    ? 'Este livro veio de outro aparelho. O PDF está no seu repositório privado do GitHub e será baixado para cá uma vez.'
+    : 'Este livro foi adicionado em outro aparelho. Suas notas, marcações, capítulos e posição já estão aqui, mas o PDF não. Conecte a sincronização pelo GitHub (botão ⇅ na estante) para baixá-lo, ou escolha o mesmo PDF.';
+
   raiz.append(
     el(
       'main',
@@ -43,11 +90,14 @@ export function telaAnexar(raiz: HTMLElement, repo: Repositorio, livro: Livro): 
       el('a', { href: '#/', class: 'link' }, '← Estante'),
       el('h1', {}, livro.titulo),
       el('p', { class: 'autor' }, `${livro.autor || 'Autor desconhecido'} · ${livro.paginas} páginas`),
-      el('p', {}, 'Este livro foi adicionado em outro aparelho. Suas notas, marcações, capítulos e posição já estão aqui, mas o arquivo PDF não é sincronizado: ele fica no aparelho onde foi adicionado.'),
-      el('p', {}, 'Para ler neste aparelho, escolha o mesmo PDF.'),
-      el('label', { class: 'botao grande', for: 'anexo' }, 'Escolher o PDF deste livro'),
-      entrada,
+      el('p', {}, explicacao),
+      estado,
+      barra,
       erro,
+      tentar,
+      el('label', { class: 'botao sec grande', for: 'anexo' }, 'Escolher o PDF deste livro'),
+      entrada,
     ),
   );
+  void baixar();
 }

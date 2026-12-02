@@ -1,0 +1,34 @@
+OK   CORS do GitHub aceita Authorization de qualquer origem: allow-origin=*; allow-headers contém authorization: true
+OK   repositório é privado: FelipeFeerreira/estante-biblioteca private=true, ramo de prova prova-84ff6345
+OK   sem código: importa e lê só local, sem tocar no GitHub: 220 páginas, 0 chamadas ao GitHub
+página 5 na tela: {"l":190,"t":518,"w":900,"h":1264} faixa de arrasto 518 700
+OK   A: marca com nota na p. 5 e capítulo 1–10: marca com ponto de nota; capítulo "Canto I" criado
+OK   A conectou e sincronizou (estado + PDF): 13625 ms para subir 29.6 MB
+OK   A mostra estado "Conectado" legível: Conectado ao repositório privado FelipeFeerreira/estante-biblioteca. Sincronizado. Última vez: agora há pouco.
+OK   repositório privado tem livros/<id>/livro.pdf + meta.json: pdf 29.6 MB, meta {paginas:220, sha256:558b88b65438…}
+OK   estado/principal.json com posição, capítulo, marca e nota: versão 1
+OK   ramo principal do repositório intocado: só README.md
+OK   B recebe o livro em segundos, marcado "PDF ainda não baixado": 1154 ms desde clicar em Conectar
+OK   B mostra a posição de A na estante: +Adicionar PDFDPDF ainda não baixadodokumen.pub a divina comedia inferno a divina comedia 1 pdf melhorizado ed
+OK   B ainda não baixou o PDF: 0 downloads até aqui
+OK   B baixou o PDF UMA vez e abriu: 1 download(s) do PDF, 6220 ms (download+conferência+abertura); redirecionou=false
+OK   B abre na posição de A (p. 5 +0.000): B mostra "p. 5/220 · 2%", posição 5 +0.000; diferença 0.0000 página
+OK   B vê a marca com nota da p. 5: [{"cor":"amarelo","ponto":true}]
+OK   B tem a nota da marca e o capítulo "Canto I" (1–10): nota="marca da p. 5 com nota (prova)", capítulos=[{"titulo":"Canto I","pagina":1,"fim":10}]
+OK   posição de B (p. 39) chegou ao repositório: 3965 ms depois de B mover (inclui 4 s de espera antes de enviar)
+OK   A converge para a p. 39: 625 ms depois de reabrir
+OK   A abre o livro na posição de B: p. 39/220 · 18%
+OK   A (dono do PDF) nunca baixou o PDF: 0 downloads
+OK   antes de desconectar, o código está só em localStorage: chave estante-sync
+OK   desconectar apaga o código deste aparelho: localStorage sem token
+OK   desconectado, o livro continua abrindo local: leitor abriu sem rede/código
+OK   o código nunca apareceu em URL de requisição: 18 chamadas à API, 0 com o código na URL
+OK   nenhuma chamada à API falhou (exceto 404 esperado de arquivo ainda inexistente): nenhuma
+OK   código inválido: mensagem clara (401), sem travar: O código de sincronização foi recusado pelo GitHub (inválido, revogado ou expirado). Crie outro código no GitHub e conecte de novo.
+OK   sem rede: mensagem clara, dados locais intactos: Sem conexão com o GitHub. Seus dados continuam salvos aqui e serão enviados quando a rede voltar.
+OK   nenhum código de erro vazou o código na URL: 19 chamadas
+OK   no fim, o ramo principal do repositório continua só com README.md: nada da prova foi para o principal
+resumo de chamadas: 19 no total; PUT 4; GET raw 1
+ramo prova-84ff6345 apagado
+
+TUDO OK

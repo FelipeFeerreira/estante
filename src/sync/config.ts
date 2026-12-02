@@ -1,8 +1,13 @@
-/** Onde fica o servidor e o token deste aparelho. Guardado só neste aparelho (localStorage), nunca no código. */
-export interface ConfigSync {
+import type { ConfigGitHub } from './github';
+
+/** Servidor próprio (Postgres em Docker). Opção avançada, desligada por padrão. */
+export interface ConfigServidor {
+  tipo: 'servidor';
   url: string;
   token: string;
 }
+/** Onde os dados deste aparelho são sincronizados. Guardado só neste aparelho (localStorage), nunca no código. */
+export type ConfigSync = ConfigGitHub | ConfigServidor;
 
 const CHAVE = 'estante-sync';
 const CHAVE_DISPOSITIVO = 'estante-dispositivo';
@@ -11,8 +16,21 @@ export function lerConfig(): ConfigSync | null {
   try {
     const bruto = localStorage.getItem(CHAVE);
     if (!bruto) return null;
-    const c = JSON.parse(bruto) as Partial<ConfigSync>;
-    return typeof c.url === 'string' && typeof c.token === 'string' && c.url && c.token ? { url: c.url, token: c.token } : null;
+    const c = JSON.parse(bruto) as Record<string, unknown>;
+    if (typeof c.token !== 'string' || !c.token) return null;
+    if (c.tipo === 'github') {
+      if (typeof c.repo !== 'string' || !c.repo) return null;
+      return {
+        tipo: 'github',
+        token: c.token,
+        repo: c.repo,
+        perfil: typeof c.perfil === 'string' && c.perfil ? c.perfil : 'principal',
+        ...(typeof c.ramo === 'string' && c.ramo ? { ramo: c.ramo } : {}),
+      };
+    }
+    // formato da primeira versão (sem "tipo"): servidor próprio
+    if (typeof c.url === 'string' && c.url) return { tipo: 'servidor', url: c.url, token: c.token };
+    return null;
   } catch {
     return null;
   }

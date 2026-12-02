@@ -276,6 +276,29 @@ export class Repositorio {
     await this.db.put('config', c, 'cursor');
   }
 
+  async lerConfigValor(chave: string): Promise<number | string | undefined> {
+    return this.db.get('config', chave);
+  }
+
+  async gravarConfigValor(chave: string, valor: number | string): Promise<void> {
+    await this.db.put('config', valor, chave);
+  }
+
+  /**
+   * Ao conectar a um destino novo (outro repositório ou servidor): esquece o cursor e as marcas de "PDF já enviado"
+   * e deixa tudo o que existe aqui como pendente, para subir o que o aparelho já tem. Não altera nem apaga dados.
+   */
+  async reiniciarSincronizacao(): Promise<void> {
+    const tx = this.db.transaction(['sync', 'config'], 'readwrite');
+    const sync = tx.objectStore('sync');
+    for (const meta of await sync.getAll()) {
+      if (!meta.pendente) await sync.put({ ...meta, pendente: true });
+    }
+    const config = tx.objectStore('config');
+    for (const chave of await config.getAllKeys()) if (chave === 'cursor' || String(chave).startsWith('pdf:')) await config.delete(chave);
+    await tx.done;
+  }
+
   /** Quantos registros esperam para ser enviados. */
   async pendentes(): Promise<number> {
     return (await this.db.getAll('sync')).filter((m) => m.pendente).length;

@@ -159,3 +159,11 @@ a { color: inherit; }
 .etiqueta-pdf { position: absolute; left: 6px; top: 6px; background: rgba(0,0,0,.72); color: var(--texto); font-size: .65rem; padding: 3px 7px; border-radius: 999px; border: 1px solid var(--borda); }
 .cartao-catalogo { position: relative; }
 .autor { color: var(--suave); margin: 0 0 14px; }
+
+.passos, .avancado { margin: 8px 0; font-size: .85rem; color: var(--suave); }
+.passos ol { padding-left: 20px; margin: 6px 0; }
+.passos summary, .avancado summary { cursor: pointer; padding: 6px 0; color: var(--acento); }
+.avisos-sync { margin: 6px 0; padding-left: 18px; color: var(--suave); font-size: .8rem; }
+progress { width: 100%; height: 10px; accent-color: var(--acento); }
+.folha input[type=text] { margin: 6px 0; }
+[hidden] { display: none !important; }

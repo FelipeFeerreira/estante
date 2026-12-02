@@ -85,7 +85,7 @@ try {
   // B (celular): abre a estante, vê o livro sem PDF
   await B.pag.goto(SITE_URL);
   const tB1 = await esperar(() => B.pag.evaluate(() => !!document.querySelector('.etiqueta-pdf')), 30000);
-  ok('B recebe o livro e marca "PDF só em outro aparelho"', tB1 >= 0, `${tB1} ms após abrir`);
+  ok('B recebe o livro e marca "PDF ainda não baixado"', tB1 >= 0, `${tB1} ms após abrir`);
   const detalheB = await B.pag.textContent('.catalogo');
   ok('B mostra a posição de A na estante', /p\. 150 de 320/.test(detalheB), detalheB.replace(/\s+/g, ' ').slice(0, 120));
   await B.pag.screenshot({ path: `${SAIDA}/1-celular-estante-sem-pdf-390.png` });
@@ -160,7 +160,7 @@ try {
   await B.pag.click('#sync-abrir');
   await B.pag.waitForSelector('dialog.folha');
   const texto = await B.pag.textContent('dialog.folha');
-  ok('folha de sincronização avisa que o PDF não sincroniza', /arquivo PDF não é sincronizado/.test(texto), 'texto presente');
+  ok('folha de sincronização avisa que o PDF não sincroniza', /Opcional. Sem código/.test(texto), 'texto presente');
   ok('token não aparece em texto da página', !texto.includes(segredo), 'campo é password');
   await B.pag.screenshot({ path: `${SAIDA}/5-celular-folha-sync-390.png` });
 
