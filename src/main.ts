@@ -1,6 +1,7 @@
 import './style.css';
 import { abrirBanco, Repositorio } from './store/db';
 import { idDoDispositivo } from './sync/config';
+import { atualizarPadroes, garantirLivrosPublicos } from './publico';
 import { Controlador } from './sync/controlador';
 import { extrairCodigoDoHash, limparFragmento } from './sync/link';
 import { conectarPorLink } from './ui/sincronizacao';
@@ -39,7 +40,12 @@ window.addEventListener('hashchange', () => void rotear(repo, sync));
 sync.addEventListener('dados', () => {
   if (!location.hash.startsWith('#/livro/')) void rotear(repo, sync);
 });
+await garantirLivrosPublicos(repo);
 await rotear(repo, sync);
 sync.iniciar();
+// meta do livro padrão pode ter sido modificada no repositório: confere em segundo plano (sem travar a abertura)
+void atualizarPadroes(repo).then((mudou) => {
+  if (mudou && !location.hash.startsWith('#/livro/')) void rotear(repo, sync);
+});
 if (codigoDoLink !== null) void conectarPorLink(sync, codigoDoLink);
 if (navigator.storage?.persist) void navigator.storage.persist();

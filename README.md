@@ -91,6 +91,16 @@ Exemplos gerados pelas provas: [`docs/prova/exemplo-exportado.md`](docs/prova/ex
 | `src/ui` | Telas: biblioteca, leitor, anexar PDF, folha de sincronização |
 | `scripts` | PDF de teste, ícones, prova ponta a ponta |
 
+## Livro padrão (domínio público, sem conta)
+
+A estante sempre mostra *A Divina Comédia* (Dante; tradução de José Pedro Xavier Pinheiro, 1822–1882; 788 páginas; Public Domain Mark 1.0; fonte: archive.org/details/divinaComediaDante), com o selo "domínio público" e os créditos. Sem código, sem conta, sem internet na primeira vez para listar. O PDF (1,8 MB) só desce ao abrir o livro, com progresso, é conferido pelo `sha256` do `meta.json` e fica no aparelho: depois lê-se offline (o app guarda também os recursos do PDF.js para isso). Marcação, nota, capítulos, posição e `.md` funcionam como em qualquer livro.
+
+- Arquivos: `livros-publicos/divina-comedia.pdf` e `.meta.json` neste repositório público. É a **única exceção** à regra "nenhum PDF no repositório público" (o `.gitignore` tem `!livros-publicos/*.pdf`). Só entra aqui obra de domínio público; edição comercial vai para o repositório privado.
+- Fontes, em ordem: jsDelivr (`cdn.jsdelivr.net/gh/<repo>@main/livros-publicos/…`), API do GitHub (`Accept: application/vnd.github.raw`), `raw.githubusercontent.com`. Conteúdo com tamanho/`sha256` diferentes do meta é recusado e a próxima fonte é tentada. Sem nenhuma: "precisa de internet só uma vez; o livro fica salvo no aparelho".
+- Pode ser modificado: o app relê o `meta.json` do repositório em segundo plano e atualiza título, autor, páginas e `sha256` esperado (um PDF já baixado não é trocado). Cache da jsDelivr pode levar horas; a API do GitHub é imediata.
+- No aparelho o livro tem id `publico-divina-comedia`, para não colidir com uma pasta `livros/divina-comedia` do repositório privado. O livro público nunca é enviado ao repositório privado; se uma pasta privada tiver o mesmo `sha256`, não vira um segundo cartão.
+- Prova: `node scripts/prova-publico.mjs provas/publico` (internet real, sem token).
+
 ## Sincronização (fase 2, opcional): repositório GitHub PRIVADO
 
 Sem código, a Estante funciona 100% neste aparelho, sem internet. Com o **código de sincronização** (um token fine-grained do GitHub, colado uma vez por aparelho em ⇅ → Ajustes), seus **PDFs, lista de livros, posição, capítulos, notas e marcações** vão para um repositório **privado** seu, `estante-biblioteca`, e aparecem em qualquer aparelho. O repositório público do site (Pages) só tem o código do app: **nenhum livro**.

@@ -3,6 +3,7 @@ import { abrirDocumento, capaDoPdf, fecharDocumento } from '../pdf';
 import type { Repositorio } from '../store/db';
 import { ErroSync } from '../sync/cliente';
 import type { Controlador } from '../sync/controlador';
+import { baixarPdfPublico, chaveConfigPublico, ErroPublico, lerMetaGuardada, traducaoCurta } from '../publico';
 import { avisar, el } from './util';
 
 /** Confere o PDF (mesmo número de páginas), guarda neste aparelho e gera a capa. Lança Error com mensagem legível. */
@@ -26,8 +27,9 @@ const mb = (n: number) => (n / 1048576).toFixed(1);
  * Com a sincronização pelo GitHub ligada, baixa o PDF do repositório privado (uma vez) e abre na posição.
  * Se não der (ou sem GitHub), dá para escolher o mesmo PDF à mão.
  */
-export function telaAnexar(raiz: HTMLElement, repo: Repositorio, livro: Livro, sync?: Controlador): void {
+export async function telaAnexar(raiz: HTMLElement, repo: Repositorio, livro: Livro, sync?: Controlador): Promise<void> {
   raiz.replaceChildren();
+  const publico = lerMetaGuardada(await repo.lerConfigValor(chaveConfigPublico(livro.id)));
   const entrada = el('input', { type: 'file', accept: 'application/pdf,.pdf', class: 'oculto', id: 'anexo' });
   const erro = el('p', { class: 'erro', role: 'alert' });
   const estado = el('p', { class: 'estado', role: 'status', id: 'baixar-estado' });
@@ -54,24 +56,25 @@ export function telaAnexar(raiz: HTMLElement, repo: Repositorio, livro: Livro, s
 
   let baixando = false;
   const baixar = async () => {
-    if (!sync?.temDownload || baixando) return;
+    if (baixando || (!publico && !sync?.temDownload)) return;
     baixando = true;
     tentar.hidden = true;
     erro.textContent = '';
-    estado.textContent = 'Procurando o PDF no seu repositório privado…';
+    estado.textContent = publico ? 'Procurando o livro…' : 'Procurando o PDF no seu repositório privado…';
     barra.hidden = false;
     try {
-      const buf = await sync.baixarPdf(livro.id, (lidos, total) => {
+      const progresso = (lidos: number, total: number) => {
         barra.value = (lidos / total) * 100;
         estado.textContent = `Baixando ${mb(lidos)} de ${mb(total)} MB…`;
-      });
+      };
+      const buf = publico ? await baixarPdfPublico(publico, progresso) : await sync!.baixarPdf(livro.id, progresso);
       estado.textContent = 'Conferindo o PDF…';
       await guardarPdf(repo, livro, buf);
       concluir();
     } catch (e) {
       barra.hidden = true;
       estado.textContent = '';
-      erro.textContent = e instanceof Error ? e.message : 'Não consegui baixar o PDF.';
+      erro.textContent = e instanceof ErroPublico || e instanceof Error ? e.message : 'Não consegui baixar o PDF.';
       tentar.hidden = false;
     } finally {
       baixando = false;
@@ -79,7 +82,20 @@ export function telaAnexar(raiz: HTMLElement, repo: Repositorio, livro: Livro, s
   };
   tentar.addEventListener('click', () => void baixar());
 
-  const explicacao = sync?.temDownload
+  const creditos = publico
+    ? el(
+        'p',
+        { class: 'explica', id: 'creditos-publico' },
+        `${publico.licenca}. `,
+        publico.traducao ? `Tradução: ${publico.traducao}. ` : '',
+        'Fonte: ',
+        el('a', { class: 'fonte-link', href: publico.fonte, target: '_blank', rel: 'noopener noreferrer' }, publico.fonte),
+        '.',
+      )
+    : null;
+  const explicacao = publico
+    ? `Livro de domínio público${publico.traducao ? `, na tradução de ${traducaoCurta(publico)}` : ''}. Ele é baixado uma vez (${mb(publico.bytes)} MB) e fica salvo neste aparelho: depois você lê sem internet, com marcações, notas e capítulos.`
+    : sync?.temDownload
     ? 'Este livro veio de outro aparelho. O PDF está no seu repositório privado do GitHub e será baixado para cá uma vez.'
     : 'Este livro foi adicionado em outro aparelho. Suas notas, marcações, capítulos e posição já estão aqui, mas o PDF não. Conecte a sincronização pelo GitHub (botão ⇅ na estante) para baixá-lo, ou escolha o mesmo PDF.';
 
@@ -91,6 +107,7 @@ export function telaAnexar(raiz: HTMLElement, repo: Repositorio, livro: Livro, s
       el('h1', {}, livro.titulo),
       el('p', { class: 'autor' }, `${livro.autor || 'Autor desconhecido'} · ${livro.paginas} páginas`),
       el('p', {}, explicacao),
+      ...(creditos ? [creditos] : []),
       estado,
       barra,
       erro,

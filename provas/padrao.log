@@ -1,7 +1,6 @@
 OK   HTML inicial do site não contém código/token: 706 bytes
-OK   estante vazia e sem conexão: cartão "A Divina Comédia — conecte…": DA Divina ComédiaConecte a sincronização para baixar
-OK   o cartão abre a folha de sincronização (⇅): folha aberta
-OK   ao conectar, a estante lista "A Divina Comédia" (220 págs) sem o usuário fazer nada: 212 ms; {"titulo":"A Divina Comédia","detalhe":"220 páginas","semPdf":true,"repo":true}
+OK   desconectado e sem livros seus, a estante já mostra o livro padrão de domínio público: +Adicionar PDFAPDF ainda não baixadoA Divina Comédia788 páginasdomínio públicoDante Alighieri · trad. José Pedro Xavier Pinheiro
+OK   ao conectar, a estante lista "A Divina Comédia" (220 págs) sem o usuário fazer nada: 195 ms; {"titulo":"A Divina Comédia","detalhe":"220 páginas","semPdf":true,"repo":true}
 OK   com selo "do seu repositório" e PDF ainda não baixado: {"titulo":"A Divina Comédia","detalhe":"220 páginas","semPdf":true,"repo":true}
 OK   o PDF NÃO desceu ainda: 0 downloads
 OK   390 px sem estouro (estante): sem rolagem horizontal
@@ -19,25 +18,26 @@ OK   "Mostrar código" revela só ao toque, em campo somente leitura, com aviso 
 OK   390 px sem estouro (folha com código): ok
 OK   "Copiar" põe o código na área de transferência: 53 caracteres copiados, iguais ao código
 OK   ao fechar e reabrir a folha, o código volta escondido: campo vazio e escondido
-OK   link #codigo=: salva, conecta e a estante lista o livro padrão: lista em 122 ms; "Em dia" em 3976 ms; botão "⇅ Em dia"
+OK   link #codigo=: salva, conecta e a estante lista o livro padrão: lista em 122 ms; "Em dia" em 4099 ms; botão "⇅ Em dia"
 OK   a URL fica limpa (sem #codigo) e o código não está em nenhum lugar da URL: href final: http://127.0.0.1:4178/
 OK   histórico: o replaceState não criou entrada nova: history.length=2
-OK   o código não aparece nos logs do console do app: 10 linhas de log, 0 com o código
+OK   o código não aparece nos logs do console do app: 7 linhas de log, 0 com o código
 OK   recarregar continua conectado: botão "⇅ Em dia"
 OK   o código mora só no localStorage (não no sessionStorage/URL): chave estante-sync
 OK   link com código inválido: mostra o erro legível: O código de sincronização foi recusado pelo GitHub (inválido, revogado ou expirado). Crie outro código no GitHub e conec
 OK   …e não apaga nada: configuração anterior intacta, fragmento removido da URL: config igual=true; href http://127.0.0.1:4178/
 OK   os livros continuam na estante: 1 livro(s)
 OK   link com código incompleto: erro legível, sem chamar o GitHub: O código do link está incompleto ou não é um código do GitHub. Copie o link inteiro de novo.
-OK   código nunca apareceu em URL de requisição: 33 chamadas à API
-OK   código nunca apareceu nos logs: 14 linhas
-OK   REAL: a estante lista "A Divina Comédia" do repositório privado, 220 págs: 1603 ms; {"titulo":"A Divina Comédia","detalhe":"220 páginas","semPdf":true,"repo":true}
+OK   código nunca apareceu em URL de requisição: 35 chamadas à API
+OK   código nunca apareceu nos logs: 11 linhas
+OK   REAL: a estante lista "A Divina Comédia" do repositório privado, 220 págs: 2543 ms; {"titulo":"A Divina Comédia","detalhe":"220 páginas","semPdf":true,"repo":true}
+OK   REAL: livro público + livro do repositório privado = 2 cartões distintos (788 e 220 págs), sem duplicar: [{"t":"A Divina Comédia","d":"788 páginas","publico":true},{"t":"A Divina Comédia","d":"220 páginas","publico":false}]
 OK   REAL: baixou 1x e o sha256 do PDF guardado bate com 558b88b6…: 1 download; 31060694 bytes; sha 558b88b654388879e276640d8af3774cf20c3067d5367982e38caa8fdff89ec2
 OK   REAL: estados de progresso mostrados: ["Baixando 29.6 de 29.6 MB…","Conferindo o PDF…"]
 OK   REAL: reabrir não baixa de novo: continua 1 download
-OK   REAL: nenhuma chamada falhou: 9 chamadas; status 200,404,201
-OK   REAL: o código falso nunca foi para a URL: 9 chamadas
-ramo prova-5b361a83 apagado
+OK   REAL: nenhuma chamada falhou: 10 chamadas; status 200,404,201
+OK   REAL: o código falso nunca foi para a URL: 10 chamadas
+ramo prova-e415a521 apagado
 OK   REAL: o ramo principal do repositório privado ficou exatamente como estava: README.md,livros
 
 TUDO OK

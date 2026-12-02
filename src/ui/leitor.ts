@@ -40,7 +40,7 @@ export async function telaLeitor(raiz: HTMLElement, repo: Repositorio, id: strin
   const achado = await repo.livro(id);
   const dados = achado ? await repo.arquivo(id) : undefined;
   if (achado && !dados) {
-    telaAnexar(raiz, repo, achado, sync);
+    await telaAnexar(raiz, repo, achado, sync);
     return () => {};
   }
   if (!achado || !dados) {

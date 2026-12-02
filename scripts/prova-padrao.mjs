@@ -87,7 +87,8 @@ async function aparelho(nome, opcoes = MOBILE, proxy = (route) => apiFalsa(route
   await ctx.route('https://api.github.com/**', (route) => (semRede.has(nome) ? route.abort('internetdisconnected') : proxy(route)));
   await ctx.addInitScript(() => {
     window.__estados = [];
-    setInterval(() => { const t = document.querySelector('#baixar-estado')?.textContent; if (t && window.__estados.at(-1) !== t) window.__estados.push(t); }, 15);
+    // registra cada texto que passa por #baixar-estado (MutationObserver não perde estados rápidos)
+    new MutationObserver(() => { const t = document.querySelector('#baixar-estado')?.textContent; if (t && window.__estados.at(-1) !== t) window.__estados.push(t); }).observe(document, { subtree: true, childList: true, characterData: true });
   });
   const pag = await ctx.newPage();
   pag.on('dialog', (d) => d.accept());
@@ -100,7 +101,7 @@ const semEstouro = (pag) => pag.evaluate(() => {
   const d = document.querySelector('dialog[open]');
   return document.documentElement.scrollWidth <= innerWidth && (!d || dentro(d));
 });
-const cartoes = (pag) => pag.evaluate(() => [...document.querySelectorAll('.catalogo li')].filter((li) => li.querySelector('a[href^="#/livro/"]')).map((li) => ({ titulo: li.querySelector('strong')?.textContent, detalhe: li.querySelector('.legenda span')?.textContent, semPdf: !!li.querySelector('.etiqueta-pdf'), repo: !!li.querySelector('.selo-repo') })));
+const cartoes = (pag) => pag.evaluate(() => [...document.querySelectorAll('.catalogo li')].filter((li) => li.querySelector('a[href^="#/livro/"]') && !li.querySelector('.selo-publico')).map((li) => ({ titulo: li.querySelector('strong')?.textContent, detalhe: li.querySelector('.legenda span')?.textContent, semPdf: !!li.querySelector('.etiqueta-pdf'), repo: !!li.querySelector('.selo-repo') })));
 const arquivoNoBanco = (pag, id) => pag.evaluate(async (livro) => { const bd = await new Promise((r) => { const q = indexedDB.open('estante'); q.onsuccess = () => r(q.result); }); const buf = await new Promise((r) => { const q = bd.transaction('arquivos').objectStore('arquivos').get(livro); q.onsuccess = () => r(q.result); }); if (!buf) return null; const h = new Uint8Array(await crypto.subtle.digest('SHA-256', buf)); return { bytes: buf.byteLength, sha: [...h].map((b) => b.toString(16).padStart(2, '0')).join('') }; }, id);
 const brutos = (nome, id = 'divina-comedia') => reqs.filter((r) => r.nome === nome && r.metodo === 'GET' && r.url.includes(`/livros/${id}/livro.pdf`) && /raw/.test(r.accept)).length;
 const conectarPelaFolha = async (ap, codigo, ramo) => {
@@ -120,14 +121,8 @@ try {
   /* ===== 1. livro padrão: conectar, listar, baixar 1x, cache ===== */
   const C = await aparelho('celular');
   await C.pag.goto(SITE);
-  await C.pag.waitForSelector('#cartao-padrao');
-  const vazio = await C.pag.textContent('#cartao-padrao');
-  ok('estante vazia e sem conexão: cartão "A Divina Comédia — conecte…"', /A Divina Comédia/.test(vazio) && /Conecte a sincronização para baixar/.test(vazio), vazio.replace(/\s+/g, ' ').trim());
-  await C.pag.screenshot({ path: `${SAIDA}/1-vazio-cartao-padrao-390.png` });
-  await C.pag.click('#cartao-padrao');
-  await C.pag.waitForSelector('#codigo-sync');
-  ok('o cartão abre a folha de sincronização (⇅)', true, 'folha aberta');
-  await C.pag.evaluate(() => document.querySelector('dialog')?.close());
+  await C.pag.waitForSelector('.selo-publico');
+  ok('desconectado e sem livros seus, a estante já mostra o livro padrão de domínio público', true, (await C.pag.textContent('.catalogo')).replace(/\s+/g, ' ').slice(0, 140));
   const t0 = Date.now();
   await conectarPelaFolha(C, FALSO);
   const tLista = await esperar(async () => (await cartoes(C.pag)).length === 1, 30000);
@@ -139,7 +134,7 @@ try {
   await C.pag.screenshot({ path: `${SAIDA}/2-padrao-listado-390.png` });
   ok('390 px sem estouro (estante)', await semEstouro(C.pag), 'sem rolagem horizontal');
 
-  await C.pag.click('.catalogo a[href^="#/livro/"]');
+  await C.pag.click('.catalogo li:not(:has(.selo-publico)) a[href^="#/livro/"]');
   await C.pag.waitForSelector('#baixar-estado');
   await C.pag.waitForTimeout(500);
   await C.pag.screenshot({ path: `${SAIDA}/3-baixando-390.png` });
@@ -151,11 +146,11 @@ try {
   ok('sha256 do PDF guardado confere com o meta.json', noBanco?.sha === PDF_SHA && noBanco.bytes === PDF_BYTES.length, `${noBanco?.bytes} bytes, sha ${noBanco?.sha?.slice(0, 12)}… = ${PDF_SHA.slice(0, 12)}…`);
   await C.pag.evaluate(() => { location.hash = '#/'; });
   await C.pag.reload();
-  await C.pag.waitForSelector('.catalogo a[href^="#/livro/"]');
-  await C.pag.click('.catalogo a[href^="#/livro/"]');
+  await C.pag.waitForSelector('.catalogo li:not(:has(.selo-publico)) a[href^="#/livro/"]');
+  await C.pag.click('.catalogo li:not(:has(.selo-publico)) a[href^="#/livro/"]');
   await C.pag.waitForSelector('.leitor[data-pronto="1"]', { timeout: 60000 });
   ok('reabrir (até depois de recarregar) não baixa de novo', brutos('celular') === 1, `${brutos('celular')} download no total`);
-  ok('depois de baixado, a etiqueta "PDF ainda não baixado" some', await (async () => { await C.pag.evaluate(() => { location.hash = '#/'; }); await C.pag.waitForSelector('.catalogo a[href^="#/livro/"]'); return !(await cartoes(C.pag))[0].semPdf; })(), 'cartão sem etiqueta');
+  ok('depois de baixado, a etiqueta "PDF ainda não baixado" some', await (async () => { await C.pag.evaluate(() => { location.hash = '#/'; }); await C.pag.waitForSelector('.catalogo li:not(:has(.selo-publico)) a[href^="#/livro/"]'); return !(await cartoes(C.pag))[0].semPdf; })(), 'cartão sem etiqueta');
 
   /* ===== 2. mesmo sha256 local = um cartão só ===== */
   zerarMock();
@@ -270,8 +265,10 @@ try {
       const tReal = await esperar(async () => (await cartoes(R.pag)).length === 1, 60000);
       const [cr] = await cartoes(R.pag);
       ok('REAL: a estante lista "A Divina Comédia" do repositório privado, 220 págs', tReal >= 0 && cr?.titulo === 'A Divina Comédia' && /220 páginas/.test(cr?.detalhe ?? '') && cr.repo, `${Date.now() - tr0} ms; ${JSON.stringify(cr)}`);
+      const duplas = await R.pag.evaluate(() => [...document.querySelectorAll('.catalogo li')].filter((li) => li.querySelector('a[href^="#/livro/"]')).map((li) => ({ t: li.querySelector('strong').textContent, d: li.querySelector('.legenda span').textContent, publico: !!li.querySelector('.selo-publico') })));
+      ok('REAL: livro público + livro do repositório privado = 2 cartões distintos (788 e 220 págs), sem duplicar', duplas.length === 2 && duplas.filter((x) => x.publico).length === 1 && duplas.some((x) => /788/.test(x.d)) && duplas.some((x) => /220/.test(x.d)), JSON.stringify(duplas));
       await R.pag.evaluate(() => document.querySelector('dialog')?.close());
-      await R.pag.click('.catalogo a[href^="#/livro/"]');
+      await R.pag.click('.catalogo li:not(:has(.selo-publico)) a[href^="#/livro/"]');
       await R.pag.waitForSelector('.leitor[data-pronto="1"]', { timeout: 300000 });
       const baixados = reqsReais.filter((r) => /livros\/divina-comedia\/livro\.pdf/.test(r.url) && /raw/.test(r.accept) && r.metodo === 'GET');
       const reais = await arquivoNoBanco(R.pag, 'divina-comedia');
@@ -279,8 +276,8 @@ try {
       ok('REAL: estados de progresso mostrados', (await R.pag.evaluate(() => window.__estados)).some((e) => /Baixando [\d.]+ de 29\.6 MB/.test(e)), JSON.stringify((await R.pag.evaluate(() => window.__estados)).slice(-2)));
       await R.pag.evaluate(() => { location.hash = '#/'; });
       await R.pag.reload();
-      await R.pag.waitForSelector('.catalogo a[href^="#/livro/"]');
-      await R.pag.click('.catalogo a[href^="#/livro/"]');
+      await R.pag.waitForSelector('.catalogo li:not(:has(.selo-publico)) a[href^="#/livro/"]');
+      await R.pag.click('.catalogo li:not(:has(.selo-publico)) a[href^="#/livro/"]');
       await R.pag.waitForSelector('.leitor[data-pronto="1"]', { timeout: 60000 });
       ok('REAL: reabrir não baixa de novo', reqsReais.filter((r) => /livro\.pdf/.test(r.url) && /raw/.test(r.accept)).length === 1, 'continua 1 download');
       ok('REAL: nenhuma chamada falhou', reqsReais.every((r) => r.status < 400 || r.status === 404), `${reqsReais.length} chamadas; status ${[...new Set(reqsReais.map((r) => r.status))].join(',')}`);

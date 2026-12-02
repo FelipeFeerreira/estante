@@ -350,6 +350,22 @@ export class ArquivosGitHub {
     throw new ErroSync('resposta', 'O meta.json deste livro no repositório está inválido.');
   }
 
+  /** Livros de domínio público da estante não vão para o repositório privado (já estão abertos na internet). */
+  private async eLivroPublico(id: string): Promise<boolean> {
+    return typeof (await this.repo.lerConfigValor(`publico:${id}`)) === 'string';
+  }
+
+  private async ehPublico(sha: string): Promise<boolean> {
+    for (const v of (await this.repo.configComPrefixo('publico:')).values()) {
+      try {
+        if ((JSON.parse(String(v)) as { sha256?: unknown }).sha256 === sha) return true;
+      } catch {
+        /* ignora */
+      }
+    }
+    return false;
+  }
+
   /** sha256 do PDF que está neste aparelho (calculado uma vez e guardado). */
   private async hashLocal(id: string): Promise<string | null> {
     const guardado = await this.repo.lerConfigValor(`sha:${id}`);
@@ -379,6 +395,8 @@ export class ArquivosGitHub {
       }
       if (!meta) continue;
       await this.repo.gravarConfigValor(`catalogo:${pasta}`, meta.padrao === true ? 'padrao' : 'repo');
+      // o mesmo arquivo do livro público já está na estante (mesmo sha256): um cartão só
+      if (await this.ehPublico(meta.sha256)) continue;
       const livros = await this.repo.livros();
       const jaLigado = livros.some((l) => l.pdf === pasta);
       if (!jaLigado) {
@@ -386,7 +404,7 @@ export class ArquivosGitHub {
         const comArquivo = await this.repo.livrosComArquivo();
         let igual: (typeof livros)[number] | undefined;
         for (const l of livros) {
-          if (l.id === pasta || !comArquivo.has(l.id) || l.pdf || (await this.repo.lerConfigValor(`pdf:${l.id}`)) === 'ok') continue;
+          if (l.id === pasta || !comArquivo.has(l.id) || l.pdf || (await this.eLivroPublico(l.id)) || (await this.repo.lerConfigValor(`pdf:${l.id}`)) === 'ok') continue;
           if ((await this.hashLocal(l.id)) === meta.sha256) {
             igual = l;
             break;
@@ -413,7 +431,7 @@ export class ArquivosGitHub {
     let enviados = 0;
     const comArquivo = await this.repo.livrosComArquivo();
     for (const livro of await this.repo.livros()) {
-      if (!comArquivo.has(livro.id) || !idSeguro(livro.id) || livro.pdf) continue;
+      if (!comArquivo.has(livro.id) || !idSeguro(livro.id) || livro.pdf || (await this.eLivroPublico(livro.id))) continue;
       const chave = `pdf:${livro.id}`;
       const marca = await this.repo.lerConfigValor(chave);
       if (marca === 'ok') continue;

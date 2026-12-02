@@ -4,6 +4,7 @@ dev-dist
 prova-saida
 *.log
 *.pdf
+!livros-publicos/*.pdf
 public/pdfjs
 servidor/.env
 servidor/dados

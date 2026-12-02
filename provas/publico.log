@@ -1,0 +1,24 @@
+OK   estante vazia, sem código e SEM internet: o livro padrão aparece: APDF ainda não baixadoA Divina Comédia788 páginasdomínio públicoDante Alighieri · trad. José Pedro Xavier Pinheiro
+OK   selo "domínio público" + crédito da tradução: APDF ainda não baixadoA Divina Comédia788 páginasdomínio públicoDante Alighieri · trad. José Pedro Xavier Pinheiro
+OK   390 px sem estouro (estante): sem rolagem horizontal
+OK   sem internet na 1ª vez: aviso claro "só uma vez": Não consegui baixar o livro. Ele precisa de internet só uma vez: depois fica salvo no aparelho. Confira a conexão e tente de novo.
+OK   a tela de download mostra licença, tradução e fonte: Domínio público (Public Domain Mark 1.0). Tradução: José Pedro Xavier Pinheiro (1822–1882). Fonte: https://archive.org/details/divinaComediaDante.
+OK   390 px sem estouro (tela de download com erro): ok
+OK   nenhum pedido levou credencial: 6 pedidos tentados, 0 com Authorization
+OK   abrir baixa UMA vez, pela CDN, com progresso: 1 download pela CDN; estados: ["Procurando o livro…","Baixando 0.0 de 1.7 MB…","Baixando 0.1 de 1.7 MB…"]…
+OK   sha256 do PDF guardado confere (ce38fded…): 1797156 bytes, sha ce38fdedba280781…
+OK   o livro abre no leitor (788 páginas): p. 1/788 · 0%
+OK   marca verde com nota na p. 20: ponto de nota presente
+OK   .md exportado traz o capítulo, a marca com cor e a nota: capitulos: ["Canto I"] | ## Canto I | - **p. 20** · cor: verde · área x 12%, y 35.64%, 73×6.93% |   > nota da p. 20 feita offline-first
+OK   .md cita o livro público pelo título: ---
+OK   o site ficou guardado para uso offline (service worker): 200 arquivos no cache do app (inclui PDF.js: wasm, fontes, cmaps)
+OK   REDE DESLIGADA + recarregar: o livro abre direto, sem baixar: 0 pedidos de PDF (3 pedidos de meta.json falharam em silêncio, sem aviso na tela)
+OK   offline: volta na posição (p. 20) com a marca, a nota e o capítulo: p. 20/788 · 2%; capítulos: Canto I 1-10
+OK   offline: a página 20 renderiza (pixels não brancos): 44718 de 787020 pixels com tinta
+OK   CDN bloqueada: baixa pela API do GitHub (Accept raw) e confere o sha256: cdn tentada 1x (bloqueada); api 1x; sha ce38fdedba28…; Authorization enviado: nenhum
+OK   CDN devolve conteúdo divergente: recusado, usa a próxima fonte, sha256 final confere: cdn 1x (recusada), api 1x; sha ce38fdedba28…
+OK   só conteúdo divergente disponível: recusa com mensagem clara e nada é salvo: O arquivo baixado não confere com o original (tamanho ou sha256 diferente) e foi recusado. Tente de novo mais tarde.
+OK   nenhum pedido a host público levou Authorization: 22 pedidos
+OK   sem erros de página no console: 17 linhas
+
+TUDO OK

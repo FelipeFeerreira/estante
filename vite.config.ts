@@ -10,7 +10,8 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['icone.svg'],
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,png,mjs}'],
+        // inclui os recursos do PDF.js (wasm, fontes, cmaps) para ler offline depois da primeira visita
+        globPatterns: ['**/*.{js,css,html,svg,png,mjs,wasm,bcmap,pfb,ttf,icc}'],
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
       },
       manifest: {
