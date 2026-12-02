@@ -11,16 +11,20 @@
     "test": "vitest run",
     "pdf-teste": "node scripts/gerar-pdf-teste.mjs",
     "prova": "node scripts/prova.mjs",
+    "prova:sync": "node scripts/prova-sync.mjs",
     "copiar-pdfjs": "node scripts/copiar-pdfjs.mjs",
     "predev": "node scripts/copiar-pdfjs.mjs",
     "prebuild": "node scripts/copiar-pdfjs.mjs"
   },
   "dependencies": {
     "idb": "^8.0.4",
-    "pdfjs-dist": "^6.5.438"
+    "pdfjs-dist": "^6.5.438",
+    "pg": "^8.23.1",
+    "tsx": "^4.23.15"
   },
   "devDependencies": {
     "@types/node": "*",
+    "@types/pg": "^8.23.1",
     "fake-indexeddb": "*",
     "playwright": "*",
     "typescript": "*",

@@ -12,6 +12,7 @@ import {
 import type { Capitulo, CorMarca, Livro, Marca, Nota, Retangulo } from '../core/tipos';
 import { abrirDocumento, fecharDocumento, pdfjs, type Documento } from '../pdf';
 import type { Repositorio } from '../store/db';
+import { telaAnexar } from './anexar';
 import { avisar, baixar, dataBonita, el } from './util';
 
 const GAP = 8;
@@ -37,6 +38,10 @@ export async function telaLeitor(raiz: HTMLElement, repo: Repositorio, id: strin
   raiz.replaceChildren();
   const achado = await repo.livro(id);
   const dados = achado ? await repo.arquivo(id) : undefined;
+  if (achado && !dados) {
+    telaAnexar(raiz, repo, achado);
+    return () => {};
+  }
   if (!achado || !dados) {
     raiz.append(el('main', { class: 'biblioteca' }, el('p', {}, 'Livro não encontrado.'), el('a', { href: '#/', class: 'botao' }, 'Voltar')));
     return () => {};

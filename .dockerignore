@@ -1,0 +1,10 @@
+node_modules
+docs
+dist
+prova-saida
+provas
+.git
+*.pdf
+servidor/.env
+servidor/dados
+.env

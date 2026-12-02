@@ -5,3 +5,5 @@ prova-saida
 *.log
 *.pdf
 public/pdfjs
+servidor/.env
+servidor/dados

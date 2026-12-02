@@ -3,13 +3,15 @@ import { percentualLido } from '../core/posicao';
 import type { Livro } from '../core/tipos';
 import { abrirDocumento, capaDoPdf, capitulosDoPdf, fecharDocumento, metadadosDoPdf } from '../pdf';
 import type { Repositorio } from '../store/db';
+import type { Controlador } from '../sync/controlador';
+import { abrirSincronizacao } from './sincronizacao';
 import { avisar, el } from './util';
 
 /** Estante no formato de catálogo de streaming: capa grande, progresso por cima,
     toque abre o leitor. Sem capa, o cartão vira um bloco com as iniciais do título. */
-export async function telaBiblioteca(raiz: HTMLElement, repo: Repositorio): Promise<void> {
+export async function telaBiblioteca(raiz: HTMLElement, repo: Repositorio, sync?: Controlador): Promise<() => void> {
   raiz.replaceChildren();
-  const [livros, posicoes, capas] = await Promise.all([repo.livros(), repo.posicoes(), repo.capas()]);
+  const [livros, posicoes, capas, comArquivo] = await Promise.all([repo.livros(), repo.posicoes(), repo.capas(), repo.livrosComArquivo()]);
   const posDe = new Map(posicoes.map((p) => [p.livroId, p]));
 
   const entrada = el('input', { type: 'file', accept: 'application/pdf,.pdf', class: 'oculto', id: 'arquivo' });
@@ -65,6 +67,7 @@ export async function telaBiblioteca(raiz: HTMLElement, repo: Repositorio): Prom
     const pos = posDe.get(l.id);
     const pct = pos ? percentualLido(pos, l.paginas) : 0;
     const capa = capas.get(l.id);
+    const semArquivo = !comArquivo.has(l.id);
     const detalhe = pos ? `p. ${pos.pagina} de ${l.paginas} · ${pct}%` : `${l.paginas} páginas`;
     const cartao = capa
       ? el('img', { class: 'capa', src: capa, alt: `Capa de ${l.titulo}`, loading: 'lazy' })
@@ -85,6 +88,7 @@ export async function telaBiblioteca(raiz: HTMLElement, repo: Repositorio): Prom
             'div',
             { class: 'moldura' },
             cartao,
+            ...(semArquivo ? [el('span', { class: 'etiqueta-pdf' }, 'PDF só em outro aparelho')] : []),
             ...(pct > 0 ? [el('div', { class: 'progresso-cartao' }, el('i', { style: `width:${pct}%` }))] : []),
           ),
           el('div', { class: 'legenda' }, el('strong', {}, l.titulo), el('span', {}, detalhe)),
@@ -93,18 +97,35 @@ export async function telaBiblioteca(raiz: HTMLElement, repo: Repositorio): Prom
     );
   }
 
+  let botaoSync: HTMLButtonElement | null = null;
+  const parar: (() => void)[] = [];
+  if (sync) {
+    const b = el('button', { type: 'button', class: 'sync-botao', id: 'sync-abrir', 'aria-label': 'Sincronização' }, '');
+    const pintar = () => {
+      const e = sync.estado;
+      b.dataset.fase = e.fase;
+      b.textContent = e.fase === 'desligada' ? '⇅ Sincronizar' : e.fase === 'sincronizando' ? '⇅ Sincronizando…' : e.fase === 'erro' ? '⇅ Offline' : e.pendentes > 0 ? `⇅ ${e.pendentes} a enviar` : '⇅ Em dia';
+    };
+    pintar();
+    sync.addEventListener('estado', pintar);
+    parar.push(() => sync.removeEventListener('estado', pintar));
+    b.addEventListener('click', () => abrirSincronizacao(sync));
+    botaoSync = b;
+  }
+
   raiz.append(
     el(
       'main',
       { class: 'biblioteca' },
-      el('header', { class: 'topo' }, el('h1', {}, 'Estante'), el('span', { class: 'contagem' }, `${livros.length} livro${livros.length === 1 ? '' : 's'}`)),
+      el('header', { class: 'topo' }, el('h1', {}, 'Estante'), el('span', { class: 'contagem' }, `${livros.length} livro${livros.length === 1 ? '' : 's'}`), ...(botaoSync ? [botaoSync] : [])),
       ...(livros.length === 0
         ? [el('p', { class: 'vazio' }, 'Sua estante está vazia. Adicione um PDF seu: ele fica só neste aparelho.')]
         : []),
       grade,
       entrada,
       estado,
-      el('p', { class: 'rodape-nota' }, 'Os PDFs ficam no seu aparelho. Nada é enviado para servidor.'),
+      el('p', { class: 'rodape-nota' }, 'Os PDFs ficam no seu aparelho; nunca são enviados. A sincronização (opcional) leva só lista, posição, notas e marcações ao seu próprio servidor.'),
     ),
   );
+  return () => parar.forEach((f) => f());
 }

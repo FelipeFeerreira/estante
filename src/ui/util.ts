@@ -31,3 +31,23 @@ export function avisar(texto: string): void {
   document.body.append(t);
   setTimeout(() => t.remove(), 2600);
 }
+
+/** Folha de baixo (dialog modal). Fecha ao tocar fora e some do DOM ao fechar. */
+export function folha(...filhos: Node[]): HTMLDialogElement {
+  const d = el('dialog', { class: 'folha' }, ...filhos);
+  d.addEventListener('close', () => d.remove());
+  d.addEventListener('click', (e) => {
+    if (e.target === d) d.close();
+  });
+  document.body.append(d);
+  d.showModal();
+  return d;
+}
+
+export function haQuanto(ms: number): string {
+  const s = Math.max(0, Math.round((Date.now() - ms) / 1000));
+  if (s < 10) return 'agora há pouco';
+  if (s < 60) return `há ${s} s`;
+  if (s < 3600) return `há ${Math.round(s / 60)} min`;
+  return `há ${Math.round(s / 3600)} h`;
+}

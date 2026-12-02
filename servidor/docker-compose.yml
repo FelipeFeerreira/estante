@@ -1,0 +1,46 @@
+# Servidor de sincronização da Estante: API (Node) + Postgres 16.
+# Uso:  cp .env.example .env   (edite os valores)   &&   docker compose up -d --build
+# O Postgres NÃO publica porta no computador: só a API (abaixo) o alcança, pela rede interna do compose.
+name: estante
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: estante
+      POSTGRES_USER: estante
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD em servidor/.env}
+    volumes:
+      - dados:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U estante -d estante']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    # sem "ports:" de propósito
+
+  api:
+    build:
+      context: ..
+      dockerfile: servidor/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      ESTANTE_TOKEN: ${ESTANTE_TOKEN:?defina ESTANTE_TOKEN em servidor/.env}
+      DATABASE_URL: postgres://estante:${POSTGRES_PASSWORD}@db:5432/estante
+      ORIGENS: ${ORIGENS:-}
+      HOST: 0.0.0.0
+      PORTA: '8787'
+    ports:
+      # Por padrão só este computador. Para testar no celular pela rede local, ESTANTE_BIND=<IP desta máquina>.
+      - '${ESTANTE_BIND:-127.0.0.1}:${ESTANTE_PORTA:-8787}:8787'
+    healthcheck:
+      test: ['CMD', 'node', '-e', "fetch('http://127.0.0.1:8787/saude').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+volumes:
+  dados:

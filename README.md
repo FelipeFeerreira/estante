@@ -82,10 +82,38 @@ Exemplos gerados pelas provas: [`docs/prova/exemplo-exportado.md`](docs/prova/ex
 | Pasta | O quê |
 |---|---|
 | `src/core` | Regras puras, sem DOM, testadas: posição, capítulos e faixas, notas, marcações, exportação |
-| `src/store` | IndexedDB (`livros`, `arquivos`, `posicoes`, `notas`, `capas`, `marcas`; esquema v4, migra de v1, v2 e v3 sem perder nada; marcas antigas ganham nota vazia) |
+| `src/store` | IndexedDB (`livros`, `arquivos`, `posicoes`, `notas`, `capas`, `marcas`; esquema v5, migra de v1 a v4 sem perder nada; `sync` e `config` guardam só versões e o cursor de sincronização) |
 | `src/pdf.ts` | PDF.js: abrir, metadados, índice |
-| `src/ui` | Telas: biblioteca e leitor |
+| `src/core/sync.ts` | Núcleo puro da sincronização: relógio, versão por campo, `mesclar` (testado) |
+| `src/sync` | Cliente (lotes, cursor), configuração local, controlador automático |
+| `servidor/` | API Node + Postgres 16 em Docker (`docker-compose.yml`, `.env.example`) |
+| `src/ui` | Telas: biblioteca, leitor, anexar PDF, folha de sincronização |
 | `scripts` | PDF de teste, ícones, prova ponta a ponta |
+
+## Sincronização (fase 2, opcional)
+
+Sincroniza **lista de livros, posição de leitura, capítulos, notas e marcações** entre aparelhos, pelo **seu** Postgres em Docker. **O arquivo PDF não é sincronizado**: fica no aparelho onde foi adicionado; no outro, a estante mostra o livro com a etiqueta "PDF só em outro aparelho" e você anexa o mesmo PDF (o app confere o número de páginas).
+
+Conflito: vale a escrita mais recente **por campo** (relógio lógico híbrido; empate decidido pelo id do aparelho), então duas posições divergentes sempre convergem para a mesma. Remoções viajam como marca de exclusão; histórico não se perde.
+
+```bash
+cd servidor
+cp .env.example .env        # troque POSTGRES_PASSWORD e ESTANTE_TOKEN (openssl rand -hex 32); .env não vai ao git
+docker compose up -d --build
+curl http://127.0.0.1:8787/saude
+```
+
+| Item | Valor |
+|---|---|
+| API | `ESTANTE_BIND:ESTANTE_PORTA` (padrão `127.0.0.1:8787`; no Wi-Fi de casa use o IP da máquina) |
+| Postgres | sem porta publicada; só a API o alcança pela rede interna do compose |
+| Autenticação | `Authorization: Bearer <ESTANTE_TOKEN>` (≥ 24 caracteres); sem token ou errado = 401; 20 falhas/min por IP = 429 |
+| CORS | só as origens em `ORIGENS` |
+| No app | Estante → botão ⇅ → endereço do servidor + token |
+
+**Fora de casa** o app publicado (https) só fala com servidor https (o navegador bloqueia http). Opções gratuitas: Tailscale Funnel ou Cloudflare Tunnel apontando para a porta da API (exige conta gratuita e autorização do dono). Alternativa paga: VPS.
+
+Prova com dois perfis de navegador e Postgres descartável: `npm run prova:sync` (imagens em `provas/sync/`).
 
 ## Build e publicação
 
@@ -93,8 +121,8 @@ Exemplos gerados pelas provas: [`docs/prova/exemplo-exportado.md`](docs/prova/ex
 
 ## Fora da fase 1
 
-Sincronização entre aparelhos e servidor (fase 2: backend pequeno + Postgres em Docker), player de audiobook do YouTube com marcadores de tempo (fase 2), empacotar para loja com Capacitor (fase 3), várias contas, OCR, busca no texto, remover livro da estante.
+Player de audiobook do YouTube com marcadores de tempo (fase 2), empacotar para loja com Capacitor (fase 3), várias contas, OCR, busca no texto, remover livro da estante.
 
 ## Regras
 
-Só PDF que você possui. Nada é enviado a servidor. Nenhum áudio é baixado nem extraído.
+Só PDF que você possui. O PDF nunca é enviado a servidor; a sincronização é opcional e vai só ao servidor que você mesmo roda. Nenhum áudio é baixado nem extraído.

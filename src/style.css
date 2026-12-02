@@ -145,3 +145,17 @@ a { color: inherit; }
 .folha .linha-cores .cor { width: 46px; height: 46px; }
 .botao.perigo-bt { background: transparent; color: var(--perigo); border: 1px solid var(--perigo); flex-basis: 100%; }
 .botao.perigo-bt.armado { background: var(--perigo); color: #1b0d08; }
+
+/* sincronização */
+.sync-botao { background: transparent; border: 1px solid var(--borda); border-radius: 999px; padding: 6px 12px; min-height: 36px; color: var(--suave); font-size: .8rem; cursor: pointer; }
+.sync-botao[data-fase=ocioso] { color: var(--acento); }
+.sync-botao[data-fase=erro] { color: var(--perigo); }
+.folha input[type=url], .folha input[type=password] { width: 100%; background: var(--fundo); border: 1px solid var(--borda); border-radius: 10px; padding: 10px; margin: 6px 0; }
+.explica { color: var(--suave); font-size: .85rem; margin: 0 0 10px; }
+.aviso-pdf { border-left: 3px solid var(--acento); padding-left: 10px; }
+.estado-sync { font-size: .85rem; min-height: 1.4em; margin: 8px 0 0; }
+.estado-sync[data-fase=erro], .erro { color: var(--perigo); }
+.erro { font-size: .85rem; min-height: 1.2em; margin: 4px 0; }
+.etiqueta-pdf { position: absolute; left: 6px; top: 6px; background: rgba(0,0,0,.72); color: var(--texto); font-size: .65rem; padding: 3px 7px; border-radius: 999px; border: 1px solid var(--borda); }
+.cartao-catalogo { position: relative; }
+.autor { color: var(--suave); margin: 0 0 14px; }
