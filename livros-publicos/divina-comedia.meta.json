@@ -1,0 +1,13 @@
+{
+ "id": "divina-comedia",
+ "titulo": "A Divina Comédia",
+ "autor": "Dante Alighieri",
+ "traducao": "José Pedro Xavier Pinheiro (1822–1882)",
+ "paginas": 788,
+ "bytes": 1797156,
+ "sha256": "ce38fdedba280781270c4affe4ed8dbabd691c8bc7ef7377d9327833d315684f",
+ "idioma": "pt",
+ "licenca": "Domínio público (Public Domain Mark 1.0)",
+ "fonte": "https://archive.org/details/divinaComediaDante",
+ "padrao": true
+}
