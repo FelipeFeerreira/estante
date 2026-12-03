@@ -51,3 +51,8 @@ export function haQuanto(ms: number): string {
   if (s < 3600) return `há ${Math.round(s / 60)} min`;
   return `há ${Math.round(s / 3600)} h`;
 }
+
+export function abas(atual: 'estante' | 'notas'): HTMLElement {
+  const aba = (id: 'estante' | 'notas', href: string, nome: string) => el('a', { href, class: 'aba', ...(id === atual ? { 'aria-current': 'page' } : {}) }, nome);
+  return el('nav', { class: 'abas' }, aba('estante', '#/', 'Estante'), aba('notas', '#/notas', 'Notas de livros'));
+}

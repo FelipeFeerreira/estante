@@ -265,6 +265,14 @@ export class Repositorio {
     return this.db.getAllFromIndex('notas', 'porLivro', livroId);
   }
 
+  async todasNotas(): Promise<Nota[]> {
+    return this.db.getAll('notas');
+  }
+
+  async todasMarcas(): Promise<Marca[]> {
+    return (await this.db.getAll('marcas')).map(normalizarMarca);
+  }
+
   /* ---------- sincronização ---------- */
 
   async cursor(): Promise<number> {

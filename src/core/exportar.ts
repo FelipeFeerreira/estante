@@ -1,3 +1,4 @@
+import { rotuloPagina } from './caderno';
 import { capituloDaPagina, faixaDoCapitulo } from './capitulos';
 import { CORES, ordenarMarcas } from './marcas';
 import { ordenarNotas } from './notas';
@@ -37,7 +38,7 @@ export function nomeDeArquivo(titulo: string, sufixo = ''): string {
 }
 
 function blocoDeNota(nota: Nota): string {
-  const cabeca = `- **p. ${nota.pagina}** · ${dataLocal(nota.criadoEm)} — `;
+  const cabeca = `- **${rotuloPagina(nota.pagina)}** · ${dataLocal(nota.criadoEm)} — `;
   const partes = [itemDeLista(cabeca, nota.texto)];
   if (nota.trecho) partes.push(itemDeLista('  > ', nota.trecho.replace(/\n/g, ' ')));
   return partes.join('\n');

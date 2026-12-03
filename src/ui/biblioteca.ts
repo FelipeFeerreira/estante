@@ -6,7 +6,7 @@ import type { Repositorio } from '../store/db';
 import type { Controlador } from '../sync/controlador';
 import { lerMetaGuardada, traducaoCurta } from '../publico';
 import { abrirSincronizacao } from './sincronizacao';
-import { avisar, el } from './util';
+import { abas, avisar, el } from './util';
 
 /** Estante no formato de catálogo de streaming: capa grande, progresso por cima,
     toque abre o leitor. Sem capa, o cartão vira um bloco com as iniciais do título. */
@@ -129,6 +129,7 @@ export async function telaBiblioteca(raiz: HTMLElement, repo: Repositorio, sync?
       'main',
       { class: 'biblioteca' },
       el('header', { class: 'topo' }, el('h1', {}, 'Estante'), el('span', { class: 'contagem' }, `${livros.length} livro${livros.length === 1 ? '' : 's'}`), ...(botaoSync ? [botaoSync] : [])),
+      abas('estante'),
       ...(livros.length === 0
         ? [el('p', { class: 'vazio' }, 'Sua estante está vazia. Adicione um PDF seu: ele fica neste aparelho (e no seu repositório privado, se você conectar a sincronização).')]
         : []),

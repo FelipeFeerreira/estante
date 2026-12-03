@@ -174,3 +174,14 @@ progress { width: 100%; height: 10px; accent-color: var(--acento); }
 .selo-publico { color: #8fd18f !important; font-size: .7rem !important; }
 .credito { font-size: .7rem !important; opacity: .85; }
 .fonte-link { color: var(--acento); overflow-wrap: anywhere; }
+
+/* abas e caderno */
+.abas { display: flex; gap: 8px; margin-bottom: 16px; }
+.aba { flex: 1; display: flex; align-items: center; justify-content: center; min-height: 44px; border: 1px solid var(--borda); border-radius: 10px; text-decoration: none; }
+.aba[aria-current=page] { background: var(--acento); color: #1b1408; border-color: var(--acento); font-weight: 600; }
+.caderno { max-width: 720px; }
+.caderno-form { display: grid; gap: 8px; }
+.caderno input, .caderno textarea { width: 100%; min-height: 44px; background: var(--painel); border: 1px solid var(--borda); border-radius: 10px; padding: 10px; }
+.caderno h2 { font-size: 1.05rem; margin: 22px 0 8px; }
+.caderno h3 { font-size: .95rem; color: var(--acento); margin: 18px 0 2px; overflow-wrap: anywhere; }
+.caderno > .botao { margin-top: 16px; width: 100%; }

@@ -5,6 +5,7 @@ import { atualizarPadroes, garantirLivrosPublicos } from './publico';
 import { Controlador } from './sync/controlador';
 import { extrairCodigoDoHash, limparFragmento } from './sync/link';
 import { conectarPorLink } from './ui/sincronizacao';
+import { telaCaderno } from './ui/caderno';
 import { telaBiblioteca } from './ui/biblioteca';
 import { telaLeitor } from './ui/leitor';
 
@@ -25,6 +26,10 @@ async function rotear(repo: Repositorio, sync: Controlador): Promise<void> {
     const fim = await telaLeitor(raiz, repo, decodeURIComponent(m[1]), sync);
     if (minha !== geracao) fim();
     else limpar = fim;
+  } else if (location.hash === '#/notas') {
+    const fim = await telaCaderno(raiz, repo);
+    if (minha !== geracao) fim();
+    else limpar = fim;
   } else {
     const fim = await telaBiblioteca(raiz, repo, sync);
     if (minha !== geracao) fim();
@@ -38,7 +43,9 @@ const sync = new Controlador(repo);
 window.addEventListener('hashchange', () => void rotear(repo, sync));
 // Dados novos vindos do outro aparelho: redesenha a estante (no leitor, não interrompe quem lê).
 sync.addEventListener('dados', () => {
-  if (!location.hash.startsWith('#/livro/')) void rotear(repo, sync);
+  // Na aba de notas, não redesenha por cima do que está sendo digitado.
+  const digitando = !!document.querySelector<HTMLTextAreaElement>('#cad-texto')?.value || !!document.querySelector('dialog[open]');
+  if (!location.hash.startsWith('#/livro/') && !digitando) void rotear(repo, sync);
 });
 await garantirLivrosPublicos(repo);
 await rotear(repo, sync);

@@ -1,3 +1,4 @@
+import { rotuloPagina } from '../core/caderno';
 import 'pdfjs-dist/web/pdf_viewer.css';
 import { adicionarCapitulo, capituloDaPagina, editarCapitulo, faixaDoCapitulo, removerCapitulo, validarCapitulo } from '../core/capitulos';
 import { exportarMarkdown, nomeDeArquivo } from '../core/exportar';
@@ -305,7 +306,7 @@ export async function telaLeitor(raiz: HTMLElement, repo: Repositorio, id: strin
     const cap = capituloDaPagina(livro.capitulos, pagina, total);
     const texto = el('textarea', { rows: '5', placeholder: 'Escreva sua nota…', 'aria-label': 'Texto da nota' });
     texto.value = existente?.texto ?? '';
-    const cabeca = el('h2', {}, `${existente ? 'Editar nota' : 'Nova nota'} · p. ${pagina}${cap ? ' · ' + cap.titulo : ''}`);
+    const cabeca = el('h2', {}, `${existente ? 'Editar nota' : 'Nova nota'} · ${rotuloPagina(pagina)}${cap ? ' · ' + cap.titulo : ''}`);
     const citacao = el('blockquote', { class: 'trecho' });
     const tirar = el('button', { type: 'button', class: 'link' }, 'tirar trecho');
     const caixa = el('div', { class: 'caixa-trecho' }, citacao, tirar);
@@ -361,9 +362,9 @@ export async function telaLeitor(raiz: HTMLElement, repo: Repositorio, id: strin
       const ir = el('button', { type: 'button', class: 'link' }, 'ir');
       const ed = el('button', { type: 'button', class: 'link' }, 'editar');
       const ap = el('button', { type: 'button', class: 'link perigo' }, 'apagar');
-      const item = el('article', { class: 'nota' }, el('div', { class: 'meta' }, `p. ${n.pagina} · ${dataBonita(n.criadoEm)}`));
+      const item = el('article', { class: 'nota' }, el('div', { class: 'meta' }, `${rotuloPagina(n.pagina)} · ${dataBonita(n.criadoEm)}`));
       if (n.trecho) item.append(el('blockquote', { class: 'trecho' }, n.trecho));
-      item.append(el('p', {}, n.texto), el('div', { class: 'acoes-nota' }, ir, ed, ap));
+      item.append(el('p', {}, n.texto), el('div', { class: 'acoes-nota' }, ...(n.pagina > 0 ? [ir] : []), ed, ap));
       corpo.append(item);
       ir.addEventListener('click', () => {
         d.close();

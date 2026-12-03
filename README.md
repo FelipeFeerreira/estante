@@ -48,6 +48,7 @@ Para usar no celular: `npm run build`, sirva `dist/` por HTTPS (o service worker
 - **Capítulos por faixa de páginas**: você escolhe nome, página inicial e final (validação: dentro do livro, fim não antes do começo), edita e remove depois. Capítulos do índice do PDF (2 níveis) continuam valendo e vão até o início do próximo. A tela de leitura mostra o capítulo da página atual (no topo e num selo discreto quando as barras somem).
 - **Marcação colorida** (amarelo, verde, azul, rosa, laranja): botão “Marcar” → arraste um retângulo sobre a página (funciona em PDF escaneado, sem texto). Ao soltar, abre a folha da marcação: cor e **nota opcional** (salvar sem texto vale). Marca com nota mostra um ponto discreto. **Tocar numa marca abre a folha dela** (nunca apaga): trocar a cor, editar a nota, ou **Remover marcação** (dois toques: o primeiro só arma). O retângulo é guardado em % da página, então sobrevive a zoom e a girar o aparelho. Com texto selecionado, “Marcar trecho” marca a seleção, uma marca por linha.
 - **Notas**: por página/capítulo e, se houver texto selecionado, por trecho (guarda o trecho citado). Cada nota tem data. Editar e apagar uma nota; o livro e a posição não são tocados.
+- **Notas de livros** (aba): anote sobre qualquer livro, com ou sem PDF, página opcional; lista de todas as anotações (inclusive notas de marcações), com busca, edição, exclusão e exportação .md.
 - **Exportar**: Markdown do livro inteiro ou de um capítulo, com a faixa de cada capítulo, as notas e as marcações (cor, página e área).
 
 ### Formato do `.md`
